@@ -271,7 +271,7 @@ if os.path.isdir(android_pack_dir):
     android_rules_txt = audit_plugin_skills_and_rules(android_pack_dir, "Android pack")
     if desktop_rules_txt != android_rules_txt:
         fail("rules/AGENTS.md differs between Desktop and Android pack")
-    for core_skill in ("zragy", "zragy-banana", "zragy-off", "zragy-reset", "zragy-status", "zragy-veo"):
+    for core_skill in ("zragy", "zragy-banana", "zragy-doctor", "zragy-off", "zragy-reset", "zragy-status", "zragy-veo"):
         dp = os.path.join(repo_dir, "skills", core_skill, "SKILL.md")
         ap = os.path.join(android_pack_dir, "skills", core_skill, "SKILL.md")
         if not os.path.isfile(ap):
@@ -279,6 +279,27 @@ if os.path.isdir(android_pack_dir):
         with open(dp, "r", encoding="utf-8") as fd, open(ap, "r", encoding="utf-8") as fa:
             if fd.read() != fa.read():
                 fail(f"Core skill {core_skill}/SKILL.md differs between Desktop and Android pack")
+
+    cat_path_skills = os.path.join(android_plugins, "catalog.json")
+    if os.path.isfile(cat_path_skills):
+        cat_obj = load_json(cat_path_skills)
+        cat_skills = cat_obj.get("details", {}).get("antigravity-android-zr/plugin/zragy", {}).get("plugin", {}).get("skills", [])
+        got_pairs = sorted((s.get("name", ""), s.get("description", "")) for s in cat_skills)
+        expected_pairs = []
+        pack_sdir = os.path.join(android_pack_dir, "skills")
+        for folder in sorted(os.listdir(pack_sdir)):
+            full = os.path.join(pack_sdir, folder)
+            md_path = os.path.join(full, "SKILL.md")
+            if not os.path.isdir(full) or not os.path.isfile(md_path):
+                continue
+            with open(md_path, "r", encoding="utf-8") as f:
+                fm = parse_frontmatter(f.read())
+            if fm is None:
+                fail(f"Android pack skills/{folder}/SKILL.md missing frontmatter")
+            expected_pairs.append(fm)
+        expected_pairs.sort()
+        if got_pairs != expected_pairs:
+            fail(f"catalog.json plugin.skills mismatch: got={got_pairs} expected={expected_pairs}")
 
 print("PASS [2/5]: Desktop vs Android separation and skill/context budget verified (timeouts=180, no cross-leaks, bin mode 0o755).")
 PY

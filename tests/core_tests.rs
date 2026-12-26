@@ -551,7 +551,7 @@ fn test_zragy_banana_slash_command_locks_generate_image() {
 fn test_dynamic_model_skills_follow_active_account_including_ultra() {
     let dir = temp_dir("dynamic-skills");
     let skills_dir = dir.join("skills");
-    for core in ["zragy", "zragy-banana", "zragy-veo", "zragy-off", "zragy-reset", "zragy-status"] {
+    for core in ["zragy", "zragy-banana", "zragy-doctor", "zragy-veo", "zragy-off", "zragy-reset", "zragy-status"] {
         let d = skills_dir.join(core);
         fs::create_dir_all(&d).expect("mkdir core");
         fs::write(d.join("SKILL.md"), format!("core {}", core)).expect("write core");
@@ -671,7 +671,7 @@ fn test_dynamic_model_skills_follow_active_account_including_ultra() {
     dirs.sort();
     assert_eq!(
         dirs,
-        vec!["zragy", "zragy-banana", "zragy-off", "zragy-reset", "zragy-status", "zragy-veo"]
+        vec!["zragy", "zragy-banana", "zragy-doctor", "zragy-off", "zragy-reset", "zragy-status", "zragy-veo"]
     );
 
     let _ = fs::remove_dir_all(&dir);
@@ -1092,7 +1092,7 @@ fn test_package_version_matches_plugin_json() {
         .and_then(|v| v.as_str())
         .expect("plugin.json version");
     assert_eq!(env!("CARGO_PKG_VERSION"), plugin_ver);
-    assert_eq!(plugin_ver, "1.3.7-zr");
+    assert_eq!(plugin_ver, "1.3.8-zr");
 }
 
 #[test]
@@ -2779,7 +2779,7 @@ fn test_doctor_report_and_hook_mcp_integration() {
         missing_md_rep.context.issues
     );
 
-    // 9. Trailing flag `/zragy doctor --network` terminates without enabling relay
+    // 9. Trailing flags `/zragy doctor --network` and `/zragy-doctor --network` terminate without enabling relay
     let flag_out = handle_pre_invocation(
         &desk_base,
         r#"{"invocationNum":0,"conversationId":"conv-doc-flag","lastUserInput":"/zragy doctor --network"}"#,
@@ -2791,6 +2791,18 @@ fn test_doctor_report_and_hook_mcp_integration() {
     );
     assert!(flag_out.contains("ZRagy Doctor"));
     assert!(!zragy::storage::load_relay(&desk_base, "conv-doc-flag", "auto-best").relay_enabled);
+
+    let slash_doc_out = handle_pre_invocation(
+        &desk_base,
+        r#"{"invocationNum":0,"conversationId":"conv-doc-slash","lastUserInput":"/zragy-doctor --network"}"#,
+    );
+    let slash_doc_val = parse_json(&slash_doc_out).expect("parse slash doctor");
+    assert_eq!(
+        slash_doc_val.get("terminationBehavior").and_then(|v| v.as_str()),
+        Some("terminate")
+    );
+    assert!(slash_doc_out.contains("ZRagy Doctor"));
+    assert!(!zragy::storage::load_relay(&desk_base, "conv-doc-slash", "auto-best").relay_enabled);
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -2805,7 +2817,7 @@ fn test_extract_transcript_context_recovers_direct_hook_replies_and_filters_doct
         r#"{"step_index":1,"type":"USER_INPUT","content":"<USER_REQUEST>Buatkan ide logo ungu</USER_REQUEST>"}"#,
         r#"{"step_index":2,"type":"SYSTEM_MESSAGE","content":"The following system message was injected by a PreInvocation hook:\nGunakan monogram ZR ungu minimalis.\n\n> [ZRagy | neon | /agent | 0 Antigravity tokens]\n</SYSTEM_MESSAGE>"}"#,
         r#"{"step_index":3,"type":"USER_INPUT","content":"<USER_REQUEST>/zragy doctor --network</USER_REQUEST>"}"#,
-        r#"{"step_index":4,"type":"SYSTEM_MESSAGE","content":"The following system message was injected by a PreInvocation hook:\n**ZRagy Doctor (`v1.3.7-zr`)**\n- [PASS] `home_dir`: present\n</SYSTEM_MESSAGE>"}"#,
+        r#"{"step_index":4,"type":"SYSTEM_MESSAGE","content":"The following system message was injected by a PreInvocation hook:\n**ZRagy Doctor (`v1.3.8-zr`)**\n- [PASS] `home_dir`: present\n</SYSTEM_MESSAGE>"}"#,
         r#"{"step_index":5,"type":"USER_INPUT","content":"<USER_REQUEST>Coba lihat gambarnya</USER_REQUEST>"}"#,
     ];
     fs::write(&tpath, lines.join("\n")).expect("write transcript");
@@ -2865,5 +2877,5 @@ fn test_rules_and_skills_context_budget_and_hygiene() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 9, "expected 9 static skills");
+    assert_eq!(checked, 10, "expected 10 static skills");
 }
