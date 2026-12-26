@@ -1513,6 +1513,126 @@ pub fn send_chat_auto(
     Ok((reply, "app"))
 }
 
+pub fn is_gemini_generic_error_reply(text: &str) -> bool {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 280 || trimmed.contains("```") {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let len = lower.chars().count();
+    lower.contains("i seem to be encountering an error")
+        || lower.contains("can i try something else for you")
+        || lower.contains("sepertinya saya mengalami kesalahan")
+        || lower.contains("unable to process your request")
+        || (len <= 160
+            && lower.contains("something went wrong")
+            && (lower.contains("try again")
+                || lower.contains("something else")
+                || lower.starts_with("something went wrong")
+                || lower.starts_with("sorry, something went wrong")
+                || lower.starts_with("oops, something went wrong")))
+        || (len <= 160
+            && lower.contains("terjadi kesalahan")
+            && (lower.contains("coba lagi")
+                || lower.contains("sesuatu yang lain")
+                || lower.contains("tidak dapat memproses")))
+        || (len <= 180
+            && lower.contains("having trouble")
+            && (lower.contains("try again") || lower.contains("right now")))
+}
+
+pub fn looks_like_image_request(prompt: &str) -> bool {
+    if prompt.contains("```") {
+        return false;
+    }
+    let lower = prompt.to_ascii_lowercase();
+    let tokens: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .collect();
+    if tokens.is_empty() {
+        return false;
+    }
+
+    const STRONG_TOKENS: &[&str] = &[
+        "gambar",
+        "gambarnya",
+        "gambarkan",
+        "lukisan",
+        "ilustrasi",
+        "mockup",
+        "wallpaper",
+    ];
+    if tokens.iter().any(|t| STRONG_TOKENS.contains(t)) {
+        return true;
+    }
+
+    const STRONG_PHRASES: &[&str] = &[
+        "mock-up",
+        "generate image",
+        "generate an image",
+        "create image",
+        "create an image",
+        "make an image",
+        "render image",
+        "edit image",
+        "draw a ",
+        "draw an ",
+        "draw me ",
+        "draw the ",
+    ];
+    if STRONG_PHRASES.iter().any(|p| lower.contains(p)) {
+        return true;
+    }
+
+    const ASSET_TOKENS: &[&str] = &[
+        "foto",
+        "fotonya",
+        "logo",
+        "logonya",
+        "poster",
+        "banner",
+        "thumbnail",
+        "ikon",
+        "icon",
+        "illustration",
+        "sketch",
+        "image",
+        "visualisasi",
+    ];
+    const VERB_TOKENS: &[&str] = &[
+        "buat",
+        "buatkan",
+        "bikin",
+        "bikinkan",
+        "coba",
+        "lihat",
+        "liat",
+        "tampilkan",
+        "kasih",
+        "desain",
+        "desainkan",
+        "ubah",
+        "edit",
+        "ganti",
+        "generate",
+        "create",
+        "make",
+        "draw",
+        "design",
+        "render",
+        "show",
+        "redraw",
+    ];
+    let has_picture = {
+        let count = tokens.iter().filter(|t| **t == "picture").count();
+        count > 1 || (count == 1 && !lower.contains("big picture"))
+    };
+    let has_asset = has_picture || tokens.iter().any(|t| ASSET_TOKENS.contains(t));
+    let has_verb = tokens.iter().any(|t| VERB_TOKENS.contains(t));
+    has_asset && has_verb
+}
+
 pub fn url_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {

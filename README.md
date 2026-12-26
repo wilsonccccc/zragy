@@ -25,7 +25,7 @@
 
 ## Why ZRagy?
 
-<img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/mascot-smirk.webp?v=1.3.5-zr" alt="ZRagy Mascot" align="right" width="112" />
+<img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/mascot-smirk.webp?v=1.3.6-zr" alt="ZRagy Mascot" align="right" width="112" />
 
 - **Separate Gemini Web quota (`0` Antigravity tokens):** Gemini Web and Antigravity use completely separate quota pools. Daily chat, Q&A, web search grounding, and document/file discussions run directly on your Gemini Web quota via `zragy-hook` (`/agent` with `/app` fallback), preserving local Antigravity tokens for coding, builds, and tests (and continuing to work even when local Antigravity quota runs out).
 - **1-to-1 bound & 2-way synced conversations (with Auto-Handoff):** Every Antigravity chat binds 1-to-1 to a single Gemini Web conversation (`c_xxx`) with watermarked delta sync (`last_synced_step_index`). Both sides stay on the same thread: local coding tasks (`@local`, file paths, `git`, `cargo`, built-in slash commands, or casual edit requests) hand off to Antigravity Local without toggling `/zragy-off`, and the next normal message continues right back on the bound Gemini Web thread.
@@ -36,7 +36,7 @@
 <summary><strong>Proof from Antigravity engine log (0 Antigravity tokens on direct ZRagy turns)</strong></summary>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/zero-token-proof.png?v=1.3.5-zr" alt="Antigravity transcript.jsonl proof: 0 Antigravity tokens on direct ZRagy turns vs Local Auto-Handoff" width="100%" />
+  <img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/zero-token-proof.png?v=1.3.6-zr" alt="Antigravity transcript.jsonl proof: 0 Antigravity tokens on direct ZRagy turns vs Local Auto-Handoff" width="100%" />
 </p>
 
 - **Direct ZRagy turns (`0` Antigravity tokens):** `zragy-hook` runs on `PreInvocation`, sends the prompt straight to Gemini Web, injects the reply via `metadata.user_markdown`, and returns `"terminationBehavior": "terminate"` before Antigravity invokes its LLM (`model: null`, no `PLANNER_RESPONSE`).
@@ -93,6 +93,7 @@ Turn ZRagy on once per chat with `/zragy` (auto-best) or `/zragy-<model>` (for e
 | `/zragy-<slug>` | Dynamic model command synced from your active account (e.g. `auto`, `helium`, `neon`, `carbon`, `deep-think`, `ultra`). Stale commands are removed on account switch. |
 | `@local <prompt>` | Bypass ZRagy for a single turn and run straight on Antigravity Local while keeping relay ON. |
 | `/zragy-status` | Show relay ON/OFF, `Direct 0-token`, model, active account, `/agent` support, last transport, daily count, binding, and unsynced delta (0 local tokens). |
+| `/zragy-doctor` | Run local diagnostics (manifest, hooks, MCP, binaries, permissions, context budget) at 0 local tokens. CLI also supports `zragy doctor --network --json`. |
 | `/zragy-off` | Turn off relay immediately and return to local Antigravity (keeps the bound Gemini Web thread intact). |
 | `/zragy-reset` | Clear bound Gemini Web thread ID and advance `last_synced_step_index` for a clean session (0 local tokens). |
 | `/zragy-logout` | **Desktop only.** Sign out active account (or `<email>` / `all`), clear its profile, switch to backup if present, and resync models. |
@@ -122,6 +123,7 @@ These extras are optional and only active when you explicitly call them:
 - **Credential safety & session notice:** Directories use `0700` and files `0600` (atomic writes, symlink protection), cookies pass to `curl` only via stdin (`--config -`), and ZRagy uses your personal Gemini Web session (with `RotateCookies` refresh) rather than a paid API. Follow Google's Terms of Service and never commit `~/.config/zragy/accounts/`.
 - **Quick fixes:**
   - *Model commands mismatch active account:* Run `zragy sync` or `zragy sync-skills` (or tap the account row in Android Settings).
+  - *Generic HTTP 200 Gemini Web error reply:* ZRagy automatically retries once (to Nano Banana 3 for image prompts without overwriting your bound text thread, or to `/app` otherwise).
   - *Session error or HTTP 403:* Refresh session via `/zragy-login` (Desktop) or WebView sign-in (Android).
   - *Optional Veo video stays `pending`:* Run `zragy veo-fetch <conversation_id>` (or call `zragy_generate_video` with `conversation_id`).
   - *Auto Mode enabled on an unwanted chat:* Run `/zragy-off` in that chat (locks `explicit_off = true`) or disable Auto Mode in Settings.
@@ -145,7 +147,7 @@ These extras are optional and only active when you explicitly call them:
 | `zragy_history` | List (`list`), read (`read`), or bind (`bind`) Gemini Web `c_xxx` conversations. |
 | `zragy_model` | List (`list`), set default (`set`), or sync models and dynamic slash skills (`sync`). |
 | `zragy_account` | List (`list`), switch (`use`), remove (`remove`), or sign in on Desktop (`login`, optional `cookies_path`). |
-| `zragy_status` | Return JSON status summary for the current session. |
+| `zragy_status` | Return JSON status summary for the current session (pass `doctor: true` and optional `network: true` for diagnostics). |
 | `zragy_task_start` | Run a standalone Gemini Web query without toggling active chat relay. |
 | `zragy_task_status` | Check binding metadata for a standalone session key. |
 | `zragy_generate_image` | Optional **Nano Banana 3** image generation/editing (`prompt`, `aspect_ratio`, `files`, `session_key`). |
@@ -156,6 +158,7 @@ These extras are optional and only active when you explicitly call them:
 ```bash
 zragy version
 zragy status
+zragy doctor [--network] [--json]
 zragy login
 zragy login --cookies /path/to/cookies.txt --email you@gmail.com
 zragy sync

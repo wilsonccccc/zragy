@@ -1092,7 +1092,7 @@ fn test_package_version_matches_plugin_json() {
         .and_then(|v| v.as_str())
         .expect("plugin.json version");
     assert_eq!(env!("CARGO_PKG_VERSION"), plugin_ver);
-    assert_eq!(plugin_ver, "1.3.5-zr");
+    assert_eq!(plugin_ver, "1.3.6-zr");
 }
 
 #[test]
@@ -2319,4 +2319,551 @@ fn test_mcp_banana_and_veo_footer_formatting() {
     assert!(veo_still_pending.ends_with("\n\n> [ZRagy | veo | mcp]"));
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_generic_error_reply_and_image_request_detection() {
+    use zragy::gemini_client::{is_gemini_generic_error_reply, looks_like_image_request};
+
+    // Generic error replies
+    assert!(is_gemini_generic_error_reply(
+        "I seem to be encountering an error. Can I try something else for you?"
+    ));
+    assert!(is_gemini_generic_error_reply(
+        "Sepertinya saya mengalami kesalahan. Bisa coba hal lain?"
+    ));
+    assert!(is_gemini_generic_error_reply(
+        "Sorry, something went wrong. Please try again."
+    ));
+    assert!(is_gemini_generic_error_reply(
+        "Unable to process your request right now."
+    ));
+    assert!(is_gemini_generic_error_reply(
+        "I'm having trouble answering that right now. Please try again."
+    ));
+    assert!(!is_gemini_generic_error_reply(""));
+    assert!(!is_gemini_generic_error_reply(
+        "Here is how to handle errors in Rust:\n```rust\nfn main() {}\n```"
+    ));
+    assert!(!is_gemini_generic_error_reply(&"x".repeat(300)));
+    assert!(!is_gemini_generic_error_reply(
+        "Sure, let me explain what something went wrong means in HTTP semantics."
+    ));
+
+    // Image request cues (ID + EN)
+    assert!(looks_like_image_request("Coba lihat gambarnya dulu sini"));
+    assert!(looks_like_image_request("Buatkan mockup landing page 16:9"));
+    assert!(looks_like_image_request("Bikin foto kucing cyberpunk"));
+    assert!(looks_like_image_request("Desain ikon aplikasi warna ungu"));
+    assert!(looks_like_image_request("Show me a sketch of the portal"));
+    assert!(looks_like_image_request("Generate image of a neon purple emblem"));
+    assert!(looks_like_image_request("Draw a minimal logo"));
+    assert!(!looks_like_image_request("Jelaskan perbedaan mutex dan rwlock di Rust"));
+    assert!(!looks_like_image_request("Cek status git dan jalankan test"));
+    // Substring & non-generation false-positive traps
+    assert!(!looks_like_image_request("Jelaskan semikonduktor silikon dan Apple Silicon M4"));
+    assert!(!looks_like_image_request("Jelaskan proses fotosintesis dan energi foton"));
+    assert!(!looks_like_image_request("How to overcome imposter syndrome and see the big picture"));
+    assert!(!looks_like_image_request("Fix the icon click handler bug and cookie banner overflow"));
+    assert!(!looks_like_image_request(
+        "Sketch out the binary search algorithm in ```rust\nfn bs() {}\n```"
+    ));
+}
+
+#[test]
+fn test_sync_dynamic_model_skills_atomic_and_symlink_safe() {
+    let dir = temp_dir("atomic-skills-sync");
+    let skills_dir = dir.join("skills");
+    fs::create_dir_all(&skills_dir).expect("create skills dir");
+
+    let acc = Account {
+        id: "acc_atomic".to_string(),
+        email: "dev@example.com".to_string(),
+        cookie: "SID=abc".to_string(),
+        available_models: vec![
+            ModelInfo {
+                mode_id: "m1".to_string(),
+                slug: "neon".to_string(),
+                display_name: "Neon".to_string(),
+                tier: 2,
+                mode_category: 3,
+            },
+            ModelInfo {
+                mode_id: "m_doc".to_string(),
+                slug: "doctor".to_string(),
+                display_name: "Doctor".to_string(),
+                tier: 1,
+                mode_category: 1,
+            },
+        ],
+        active_mode_id: "m1".to_string(),
+        cooldown_until_ms: 0,
+        requests_today: 0,
+        chars_sent_today: 0,
+        chars_recv_today: 0,
+        day_key: current_day_key(),
+        last_cookie_refresh_ms: 0,
+        agent_supported: true,
+        graphql_xsrf: String::new(),
+        locale: "en".to_string(),
+    };
+    save_account(&dir, &acc).expect("save acc");
+    save_config(
+        &dir,
+        &Config {
+            default_model: "auto-best".to_string(),
+            default_relay: false,
+            active_account_id: acc.id.clone(),
+        },
+    )
+    .expect("save cfg");
+
+    // Reserved slug "doctor" must be skipped, "neon" written with active account label
+    let count = sync_dynamic_model_skills(&dir, Some(&skills_dir)).expect("sync ok");
+    assert_eq!(count, 1);
+    assert!(!skills_dir.join("zragy-doctor").exists());
+    let neon_md = fs::read_to_string(skills_dir.join("zragy-neon").join("SKILL.md"))
+        .expect("read neon skill");
+    assert!(neon_md.contains("(active account: dev@example.com)"));
+    assert!(neon_md.contains("## Do not use this skill when"));
+    assert!(neon_md.contains("<!-- zragy-dynamic-model -->"));
+    let sig = fs::read_to_string(dir.join(".skills-sync-sig")).expect("read sig");
+    assert!(sig.starts_with("v2|"));
+
+    // Multi-model rollback: symlink failure on second skill must roll back newly created
+    // first skill dir AND leave pre-existing dynamic skill untouched.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let old_dir = skills_dir.join("zragy-old");
+        fs::create_dir_all(&old_dir).expect("old dir");
+        fs::write(
+            old_dir.join("SKILL.md"),
+            "---\nname: zragy-old\ndescription: Old dynamic skill.\n---\n\n<!-- zragy-dynamic-model -->\n",
+        )
+        .expect("write old skill");
+
+        let mut acc_rb = acc.clone();
+        acc_rb.available_models = vec![
+            ModelInfo {
+                mode_id: "m_alpha".to_string(),
+                slug: "alpha".to_string(),
+                display_name: "Alpha".to_string(),
+                tier: 1,
+                mode_category: 1,
+            },
+            ModelInfo {
+                mode_id: "m_neon".to_string(),
+                slug: "neon".to_string(),
+                display_name: "Neon".to_string(),
+                tier: 2,
+                mode_category: 3,
+            },
+        ];
+        save_account(&dir, &acc_rb).expect("save acc rollback");
+
+        let outside = dir.join("outside-target");
+        fs::create_dir_all(&outside).expect("outside dir");
+        let link_dir = skills_dir.join("zragy-neon");
+        fs::remove_dir_all(&link_dir).expect("remove neon dir");
+        symlink(&outside, &link_dir).expect("create symlink");
+
+        let err = sync_dynamic_model_skills(&dir, Some(&skills_dir));
+        assert!(err.is_err(), "expected symlink dir refusal");
+        assert!(outside.is_dir());
+        assert!(!skills_dir.join("zragy-alpha").exists(), "newly created alpha dir should roll back");
+        assert!(skills_dir.join("zragy-old").join("SKILL.md").is_file(), "pre-existing old skill must remain");
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_doctor_report_and_hook_mcp_integration() {
+    use zragy::doctor::run_doctor_with_home;
+
+    let dir = temp_dir("doctor-e2e");
+    let home_dir = dir.join("home");
+    let plugin_dir = home_dir.join(".gemini").join("config").join("plugins").join("zragy");
+    let bin_dir = plugin_dir.join("bin");
+    let rules_dir = plugin_dir.join("rules");
+    let skills_dir = plugin_dir.join("skills").join("zragy");
+    fs::create_dir_all(&bin_dir).expect("bin dir");
+    fs::create_dir_all(&rules_dir).expect("rules dir");
+    fs::create_dir_all(&skills_dir).expect("skills dir");
+
+    let secret_cookie = "__Secure-1PSID=FAKE_DOCTOR_COOKIE_1234567890";
+    save_account(
+        &dir,
+        &Account {
+            id: "acc_doc".to_string(),
+            email: "doc@example.com".to_string(),
+            cookie: secret_cookie.to_string(),
+            available_models: vec![],
+            active_mode_id: String::new(),
+            cooldown_until_ms: 0,
+            requests_today: 0,
+            chars_sent_today: 0,
+            chars_recv_today: 0,
+            day_key: current_day_key(),
+            last_cookie_refresh_ms: 0,
+            agent_supported: true,
+            graphql_xsrf: String::new(),
+            locale: "en".to_string(),
+        },
+    )
+    .expect("save doc account");
+
+    let ver = env!("CARGO_PKG_VERSION");
+    fs::write(
+        plugin_dir.join("plugin.json"),
+        format!(r#"{{"name":"zragy","version":"{}"}}"#, ver),
+    )
+    .unwrap();
+    let hook_name = if cfg!(windows) { "zragy-hook.exe" } else { "zragy-hook" };
+    let cli_name = if cfg!(windows) { "zragy.exe" } else { "zragy" };
+    let mcp_name = if cfg!(windows) { "zragy-mcp.exe" } else { "zragy-mcp" };
+    for b in [cli_name, hook_name, mcp_name] {
+        let p = bin_dir.join(b);
+        fs::write(&p, b"stub").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+    fs::write(
+        plugin_dir.join("hooks.json"),
+        format!(
+            r#"{{"zragy":{{"PreInvocation":[{{"type":"command","command":"./bin/{}","timeout":180}}]}}}}"#,
+            hook_name
+        ),
+    )
+    .unwrap();
+    fs::write(
+        plugin_dir.join("mcp_config.json"),
+        format!(
+            r#"{{"mcpServers":{{"zragy":{{"command":"./bin/{}","args":[]}}}}}}"#,
+            mcp_name
+        ),
+    )
+    .unwrap();
+    fs::write(rules_dir.join("AGENTS.md"), "# ZRagy\n- Keep it short.\n").unwrap();
+    fs::write(
+        skills_dir.join("SKILL.md"),
+        "---\nname: zragy\ndescription: Short valid skill description.\n---\n\n# ZRagy\n\n## Do not use this skill when\n- Not needed.\n",
+    )
+    .unwrap();
+
+    // 1. Clean report passes and never leaks cookie
+    let clean = run_doctor_with_home(&dir, Some(&plugin_dir), Some(&home_dir), false);
+    assert!(!clean.has_failures(), "unexpected failure: {}", clean.format_markdown());
+    assert!(!clean.format_markdown().contains(secret_cookie));
+    assert!(!clean.to_json_value().to_json_pretty().contains(secret_cookie));
+    assert!(clean.checks.iter().any(|c| c.id == "legacy_conflict" && c.status == "pass"));
+
+    // 2. Legacy conflict triggers warn
+    let legacy_dir = home_dir.join(".gemini").join("antigravity").join("plugins").join("zragy");
+    fs::create_dir_all(&legacy_dir).unwrap();
+    let conflict = run_doctor_with_home(&dir, Some(&plugin_dir), Some(&home_dir), false);
+    assert!(conflict.checks.iter().any(|c| c.id == "legacy_conflict" && c.status == "warn"));
+
+    // 3. Bad hook timeout triggers fail
+    fs::write(
+        plugin_dir.join("hooks.json"),
+        format!(
+            r#"{{"zragy":{{"PreInvocation":[{{"type":"command","command":"./bin/{}","timeout":30}}]}}}}"#,
+            hook_name
+        ),
+    )
+    .unwrap();
+    let bad = run_doctor_with_home(&dir, Some(&plugin_dir), Some(&home_dir), false);
+    assert!(bad.has_failures());
+    assert!(bad.checks.iter().any(|c| c.id == "hooks_config" && c.status == "fail"));
+
+    // 4. Hook /zragy doctor terminates immediately (0 Antigravity tokens)
+    let hook_out = handle_pre_invocation(
+        &dir,
+        r#"{"invocationNum":0,"conversationId":"conv-doc","lastUserInput":"/zragy doctor"}"#,
+    );
+    let parsed_hook = parse_json(&hook_out).expect("parse hook doctor");
+    assert_eq!(
+        parsed_hook.get("terminationBehavior").and_then(|v| v.as_str()),
+        Some("terminate")
+    );
+    assert!(hook_out.contains("ZRagy Doctor"));
+    assert!(!hook_out.contains(secret_cookie));
+
+    // 5. MCP zragy_status with doctor: true returns structured JSON report
+    let mcp_line = r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"zragy_status","arguments":{"doctor":true}}}"#;
+    let mcp_resp = handle_rpc_line(&dir, mcp_line).expect("mcp doctor resp");
+    let mcp_val = parse_json(&mcp_resp).expect("parse mcp resp");
+    let text = mcp_val
+        .get("result")
+        .and_then(|r| r.get("content"))
+        .and_then(|c| c.as_array())
+        .and_then(|a| a.first())
+        .and_then(|i| i.get("text"))
+        .and_then(|t| t.as_str())
+        .unwrap_or("");
+    let doctor_json = parse_json(text).expect("parse doctor json");
+    assert_eq!(doctor_json.get("version").and_then(|v| v.as_str()), Some(ver));
+    assert!(doctor_json.get("checks").and_then(|c| c.as_array()).is_some());
+    assert!(!text.contains(secret_cookie));
+
+    // 6. Desktop wrapper mcp_config ("command": "sh") without bin/ dir passes
+    let desk_dir = dir.join("desktop-plugin");
+    fs::create_dir_all(desk_dir.join("scripts")).unwrap();
+    fs::create_dir_all(desk_dir.join("rules")).unwrap();
+    fs::create_dir_all(desk_dir.join("skills").join("zragy")).unwrap();
+    fs::write(
+        desk_dir.join("plugin.json"),
+        format!(r#"{{"name":"zragy","version":"{}"}}"#, ver),
+    )
+    .unwrap();
+    fs::write(desk_dir.join("scripts").join("zragy-run.sh"), "#!/bin/sh\nexit 0\n").unwrap();
+    fs::write(
+        desk_dir.join("hooks.json"),
+        r#"{"zragy":{"PreInvocation":[{"type":"command","command":"sh ./scripts/zragy-run.sh zragy-hook","timeout":180}]}}"#,
+    )
+    .unwrap();
+    fs::write(
+        desk_dir.join("mcp_config.json"),
+        r#"{"mcpServers":{"zragy":{"command":"sh","args":["-c","exec sh zragy-run.sh zragy-mcp"]}}}"#,
+    )
+    .unwrap();
+    fs::write(desk_dir.join("rules").join("AGENTS.md"), "# ZRagy\n- Compact.\n").unwrap();
+    fs::write(
+        desk_dir.join("skills").join("zragy").join("SKILL.md"),
+        "---\nname: zragy\ndescription: Short valid skill.\n---\n\n## Do not use this skill when\n- Not needed.\n",
+    )
+    .unwrap();
+    let desk_base = dir.join("empty-desk-home");
+    fs::create_dir_all(&desk_base).unwrap();
+    let desk_rep = run_doctor_with_home(&desk_base, Some(&desk_dir), None, false);
+    #[cfg(unix)]
+    {
+        assert!(
+            desk_rep.checks.iter().any(|c| c.id == "hooks_config" && c.status == "pass"),
+            "desktop hooks_config failed: {}",
+            desk_rep.format_markdown()
+        );
+        assert!(
+            desk_rep.checks.iter().any(|c| c.id == "mcp_config" && c.status == "pass"),
+            "desktop mcp_config failed: {}",
+            desk_rep.format_markdown()
+        );
+    }
+    #[cfg(windows)]
+    {
+        for id in ["hooks_config", "mcp_config"] {
+            let chk = desk_rep
+                .checks
+                .iter()
+                .find(|c| c.id == id)
+                .unwrap_or_else(|| panic!("missing {} check: {}", id, desk_rep.format_markdown()));
+            assert!(
+                chk.status == "pass" || (chk.status == "fail" && chk.summary.contains("zragy-setup")),
+                "unexpected {} result on Windows: [{}] {}",
+                id,
+                chk.status,
+                chk.summary
+            );
+        }
+    }
+    assert!(
+        desk_rep.checks.iter().any(|c| c.id == "binaries" && c.status == "pass"),
+        "desktop binaries failed: {}",
+        desk_rep.format_markdown()
+    );
+
+    // 6b. Windows-style backslash relative binary paths pass on all platforms
+    let win_style_dir = dir.join("win-style-plugin");
+    fs::create_dir_all(win_style_dir.join("bin")).unwrap();
+    fs::create_dir_all(win_style_dir.join("rules")).unwrap();
+    fs::create_dir_all(win_style_dir.join("skills").join("zragy")).unwrap();
+    for b in [cli_name, hook_name, mcp_name] {
+        let p = win_style_dir.join("bin").join(b);
+        fs::write(&p, b"stub").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+    fs::write(
+        win_style_dir.join("plugin.json"),
+        format!(r#"{{"name":"zragy","version":"{}"}}"#, ver),
+    )
+    .unwrap();
+    fs::write(
+        win_style_dir.join("hooks.json"),
+        format!(
+            r#"{{"zragy":{{"PreInvocation":[{{"type":"command","command":"bin\\{}","timeout":180}}]}}}}"#,
+            hook_name
+        ),
+    )
+    .unwrap();
+    fs::write(
+        win_style_dir.join("mcp_config.json"),
+        format!(
+            r#"{{"mcpServers":{{"zragy":{{"command":"bin\\{}","args":[]}}}}}}"#,
+            mcp_name
+        ),
+    )
+    .unwrap();
+    fs::write(win_style_dir.join("rules").join("AGENTS.md"), "# ZRagy\n- Compact.\n").unwrap();
+    fs::write(
+        win_style_dir.join("skills").join("zragy").join("SKILL.md"),
+        "---\nname: zragy\ndescription: Short valid skill.\n---\n\n## Do not use this skill when\n- Not needed.\n",
+    )
+    .unwrap();
+    let win_style_rep = run_doctor_with_home(&desk_base, Some(&win_style_dir), None, false);
+    assert!(
+        !win_style_rep.has_failures(),
+        "win-style plugin unexpected failure: {}",
+        win_style_rep.format_markdown()
+    );
+    assert!(
+        win_style_rep.checks.iter().any(|c| c.id == "hooks_config" && c.status == "pass"),
+        "win-style hooks_config failed: {}",
+        win_style_rep.format_markdown()
+    );
+    assert!(
+        win_style_rep.checks.iter().any(|c| c.id == "mcp_config" && c.status == "pass"),
+        "win-style mcp_config failed: {}",
+        win_style_rep.format_markdown()
+    );
+    assert!(
+        win_style_rep.checks.iter().any(|c| c.id == "binaries" && c.status == "pass"),
+        "win-style binaries failed: {}",
+        win_style_rep.format_markdown()
+    );
+
+    // 7. Quoted hook command with spaces in path passes
+    let spaced_dir = dir.join("dir with spaces");
+    let spaced_bin = spaced_dir.join("bin");
+    fs::create_dir_all(&spaced_bin).unwrap();
+    let spaced_hook = spaced_bin.join(hook_name);
+    fs::write(&spaced_hook, b"stub").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&spaced_hook, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    fs::write(
+        desk_dir.join("hooks.json"),
+        format!(
+            r#"{{"zragy":{{"PreInvocation":[{{"type":"command","command":"\"{}\"","timeout":180}}]}}}}"#,
+            spaced_hook.to_string_lossy().replace('\\', "\\\\")
+        ),
+    )
+    .unwrap();
+    let spaced_rep = run_doctor_with_home(&desk_base, Some(&desk_dir), None, false);
+    assert!(
+        spaced_rep.checks.iter().any(|c| c.id == "hooks_config" && c.status == "pass"),
+        "quoted hook with spaces failed: {}",
+        spaced_rep.format_markdown()
+    );
+
+    // 8. Non-hidden skill folder missing SKILL.md triggers warn
+    fs::create_dir_all(desk_dir.join("skills").join("broken-empty")).unwrap();
+    let missing_md_rep = run_doctor_with_home(&desk_base, Some(&desk_dir), None, false);
+    assert!(
+        missing_md_rep
+            .context
+            .issues
+            .iter()
+            .any(|i| i.contains("broken-empty") && i.contains("missing SKILL.md")),
+        "expected missing SKILL.md issue, got: {:?}",
+        missing_md_rep.context.issues
+    );
+
+    // 9. Trailing flag `/zragy doctor --network` terminates without enabling relay
+    let flag_out = handle_pre_invocation(
+        &desk_base,
+        r#"{"invocationNum":0,"conversationId":"conv-doc-flag","lastUserInput":"/zragy doctor --network"}"#,
+    );
+    let flag_val = parse_json(&flag_out).expect("parse flag doctor");
+    assert_eq!(
+        flag_val.get("terminationBehavior").and_then(|v| v.as_str()),
+        Some("terminate")
+    );
+    assert!(flag_out.contains("ZRagy Doctor"));
+    assert!(!zragy::storage::load_relay(&desk_base, "conv-doc-flag", "auto-best").relay_enabled);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_extract_transcript_context_recovers_direct_hook_replies_and_filters_doctor() {
+    use zragy::hook_logic::extract_transcript_context_since;
+
+    let dir = temp_dir("transcript-direct-hook");
+    let tpath = dir.join("transcript.jsonl");
+    let lines = [
+        r#"{"step_index":1,"type":"USER_INPUT","content":"<USER_REQUEST>Buatkan ide logo ungu</USER_REQUEST>"}"#,
+        r#"{"step_index":2,"type":"SYSTEM_MESSAGE","content":"The following system message was injected by a PreInvocation hook:\nGunakan monogram ZR ungu minimalis.\n\n> [ZRagy | neon | /agent | 0 Antigravity tokens]\n</SYSTEM_MESSAGE>"}"#,
+        r#"{"step_index":3,"type":"USER_INPUT","content":"<USER_REQUEST>/zragy doctor --network</USER_REQUEST>"}"#,
+        r#"{"step_index":4,"type":"SYSTEM_MESSAGE","content":"The following system message was injected by a PreInvocation hook:\n**ZRagy Doctor (`v1.3.6-zr`)**\n- [PASS] `home_dir`: present\n</SYSTEM_MESSAGE>"}"#,
+        r#"{"step_index":5,"type":"USER_INPUT","content":"<USER_REQUEST>Coba lihat gambarnya</USER_REQUEST>"}"#,
+    ];
+    fs::write(&tpath, lines.join("\n")).expect("write transcript");
+
+    let (ctx, step) = extract_transcript_context_since(
+        tpath.to_str().unwrap(),
+        "Coba lihat gambarnya",
+        0,
+        6,
+        2000,
+    );
+    assert_eq!(step, 5);
+    assert!(ctx.contains("User: Buatkan ide logo ungu"), "ctx={}", ctx);
+    assert!(
+        ctx.contains("Assistant: Gunakan monogram ZR ungu minimalis."),
+        "missing direct hook assistant reply in ctx={}",
+        ctx
+    );
+    assert!(!ctx.contains("/zragy doctor"), "doctor command leaked into ctx={}", ctx);
+    assert!(!ctx.contains("ZRagy Doctor"), "doctor banner leaked into ctx={}", ctx);
+    assert!(!ctx.contains("> [ZRagy |"), "footer leaked into ctx={}", ctx);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_rules_and_skills_context_budget_and_hygiene() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let rules_txt = fs::read_to_string(root.join("rules").join("AGENTS.md")).expect("read AGENTS.md");
+    assert!(rules_txt.len() <= 1600, "AGENTS.md too big: {} bytes", rules_txt.len());
+    assert!(!rules_txt.contains('\u{2014}'), "em dash in AGENTS.md");
+
+    let skills_root = root.join("skills");
+    let mut checked = 0usize;
+    for entry in fs::read_dir(&skills_root).expect("read skills dir").flatten() {
+        let p = entry.path();
+        if !p.is_dir() {
+            continue;
+        }
+        let folder = p.file_name().unwrap().to_string_lossy().to_string();
+        let md = fs::read_to_string(p.join("SKILL.md")).expect("read SKILL.md");
+        assert!(!md.contains('\u{2014}'), "em dash in {}", folder);
+        assert!(
+            md.contains("## Do not use this skill when"),
+            "missing negative trigger section in {}",
+            folder
+        );
+        let desc_line = md
+            .lines()
+            .find(|l| l.starts_with("description:"))
+            .unwrap_or("");
+        let desc = desc_line.trim_start_matches("description:").trim();
+        assert!(!desc.is_empty() && desc.len() <= 115, "{} desc len={}", folder, desc.len());
+        assert!(md.contains(&format!("name: {}", folder)), "{} name mismatch", folder);
+        for bad in ["You are", "PROACTIVELY", "$ARGUMENTS", "Task tool", "[Extended thinking:]"] {
+            assert!(!md.contains(bad), "{} contains {}", folder, bad);
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 9, "expected 9 static skills");
 }

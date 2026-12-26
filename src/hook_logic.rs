@@ -1,8 +1,9 @@
 // Clean-room PreInvocation hook logic emitting strict PreInvocationHookResult protojson.
 
+use crate::doctor::run_doctor;
 use crate::gemini_client::{
-    ensure_fresh_account_cookie, pick_model, send_chat_auto, ClientError, GeneratedImage,
-    FEATURE_MODE_NANO_BANANA,
+    ensure_fresh_account_cookie, is_gemini_generic_error_reply, looks_like_image_request,
+    pick_model, send_chat_auto, ClientError, GeneratedImage, FEATURE_MODE_NANO_BANANA,
 };
 use crate::json::{obj, parse_json, JsonValue};
 use crate::storage::{
@@ -342,12 +343,29 @@ pub fn extract_transcript_context_since(
                 if lower.starts_with("/compact")
                     || lower.starts_with("/zragy-off")
                     || lower.starts_with("/zragy-status")
+                    || lower.starts_with("/zragy-doctor")
                     || lower.starts_with("/zragy-reset")
                     || lower.starts_with("/zragy-login")
+                    || lower.starts_with("/zragy-logout")
+                    || lower.starts_with("/zragy-save")
+                    || lower.starts_with("/zragy-setup")
                 {
                     continue;
                 }
-                if let Some((_, rest)) = parse_slash_command(&txt) {
+                if let Some((cmd, rest)) = parse_slash_command(&txt) {
+                    if cmd == "/zragy" {
+                        let first = rest
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or("")
+                            .to_ascii_lowercase();
+                        if matches!(
+                            first.as_str(),
+                            "status" | "doctor" | "reset" | "login" | "logout" | "save" | "setup" | "off"
+                        ) {
+                            continue;
+                        }
+                    }
                     txt = rest.trim().to_string();
                     if txt.is_empty() {
                         continue;
@@ -365,6 +383,38 @@ pub fn extract_transcript_context_since(
                     continue;
                 }
                 raw_entries.push((step_idx, "Assistant", txt.to_string()));
+            }
+            Some("SYSTEM_MESSAGE") => {
+                const MARKER: &str = "injected by a PreInvocation hook:\n";
+                let raw = val.get("content").and_then(|v| v.as_str()).unwrap_or("");
+                let Some(idx) = raw.find(MARKER) else {
+                    continue;
+                };
+                let after = &raw[idx + MARKER.len()..];
+                let body = after
+                    .split("</SYSTEM_MESSAGE>")
+                    .next()
+                    .unwrap_or(after)
+                    .trim();
+                let Some(footer_pos) = body.rfind("\n\n> [ZRagy |") else {
+                    continue;
+                };
+                let clean = body[..footer_pos].trim();
+                if clean.is_empty()
+                    || clean.starts_with("**ZRagy Status**")
+                    || clean.starts_with("**ZRagy Doctor")
+                    || clean.starts_with("**ZRagy Direct Relay Error**")
+                    || clean.starts_with("**Disimpan ke Galeri**")
+                    || clean.starts_with("ZRagy OFF")
+                    || clean.starts_with("ZRagy ON")
+                    || clean.starts_with("ZRagy mode:")
+                    || clean.starts_with("ZRagy reset")
+                    || clean.starts_with("ZRagy logged out")
+                    || clean.starts_with("No Gemini Web account")
+                {
+                    continue;
+                }
+                raw_entries.push((step_idx, "Assistant", clean.to_string()));
             }
             _ => {}
         }
@@ -712,7 +762,173 @@ fn execute_direct_relay_turn(
         }
 
         match res {
-            Ok((reply, transport_used)) => {
+            Ok((mut reply, mut transport_used)) => {
+                if feature_mode.is_none()
+                    && reply.images.is_empty()
+                    && is_gemini_generic_error_reply(&reply.text)
+                {
+                    if looks_like_image_request(prompt) {
+                        let had_bound_conv = !use_conv.is_empty();
+                        let mut retry_res: Option<(
+                            Result<(crate::gemini_client::ChatReply, &'static str), ClientError>,
+                            bool,
+                        )> = None;
+                        if had_bound_conv {
+                            let r1 = send_chat_auto(
+                                base,
+                                &mut accounts[idx],
+                                prompt,
+                                &model_id,
+                                mode_cat,
+                                &state.effort,
+                                use_conv,
+                                use_req,
+                                use_resp,
+                                "",
+                                media_files,
+                                Some(FEATURE_MODE_NANO_BANANA),
+                                "app",
+                            );
+                            match r1 {
+                                Ok((ref rr, _))
+                                    if !rr.images.is_empty()
+                                        || !is_gemini_generic_error_reply(&rr.text) =>
+                                {
+                                    retry_res = Some((r1, true));
+                                }
+                                Err(ClientError::RateLimited429(_))
+                                | Err(ClientError::AuthExpired(_)) => {
+                                    retry_res = Some((r1, true));
+                                }
+                                _ => {}
+                            }
+                        }
+                        if retry_res.is_none() {
+                            let retry_ctx = if prompt.chars().count() < 120 {
+                                let (c, _) = extract_transcript_context_since(
+                                    transcript_path,
+                                    prompt,
+                                    0,
+                                    6,
+                                    2200,
+                                );
+                                c
+                            } else {
+                                String::new()
+                            };
+                            let r2 = send_chat_auto(
+                                base,
+                                &mut accounts[idx],
+                                prompt,
+                                &model_id,
+                                mode_cat,
+                                &state.effort,
+                                "",
+                                "",
+                                "",
+                                &retry_ctx,
+                                media_files,
+                                Some(FEATURE_MODE_NANO_BANANA),
+                                "app",
+                            );
+                            retry_res = Some((r2, false));
+                        }
+                        match retry_res {
+                            Some((Ok((retry_reply, retry_transport)), used_bound))
+                                if !retry_reply.images.is_empty()
+                                    || !is_gemini_generic_error_reply(&retry_reply.text) =>
+                            {
+                                let _ = record_usage(
+                                    base,
+                                    &mut accounts[idx],
+                                    prompt.len(),
+                                    retry_reply.text.len(),
+                                );
+                                state.account_email = accounts[idx].email.clone();
+                                state.last_transport = retry_transport.to_string();
+                                if used_bound || state.gemini_conversation_id.is_empty() {
+                                    state.gemini_conversation_id = retry_reply.conversation_id;
+                                    state.parent_request_id = retry_reply.request_id;
+                                    state.parent_response_id = retry_reply.response_id;
+                                }
+                                let new_previews: Vec<String> = retry_reply
+                                    .images
+                                    .iter()
+                                    .filter_map(|i| i.saved_path.clone())
+                                    .collect();
+                                if !new_previews.is_empty() {
+                                    state.last_preview_media = new_previews;
+                                }
+                                let _ = save_relay(base, state);
+
+                                let mut out_text = retry_reply.text;
+                                out_text.push_str(&format_preview_images_markdown(
+                                    &retry_reply.images,
+                                ));
+                                out_text.push_str(&format!(
+                                    "\n\n> [ZRagy | {} -> banana | /{} | 0 Antigravity tokens]",
+                                    state.model, retry_transport
+                                ));
+                                return Ok(DirectRelayOutcome::Reply(out_text));
+                            }
+                            Some((Err(ClientError::RateLimited429(m)), _)) => {
+                                let _ = mark_rate_limited_429(
+                                    base,
+                                    &mut accounts[idx],
+                                    15 * 60 * 1000,
+                                );
+                                last_err = format!("Rate limit 429: {}", m);
+                                continue;
+                            }
+                            Some((Err(ClientError::AuthExpired(m)), _)) => {
+                                return Err(format!(
+                                    "Gemini Web session expired ({}). Sign in again via /zragy-login or Settings > Application ZR > ZRagy.",
+                                    m
+                                ));
+                            }
+                            _ => {}
+                        }
+                    } else if transport_used == "agent" || !use_conv.is_empty() {
+                        match send_chat_auto(
+                            base,
+                            &mut accounts[idx],
+                            prompt,
+                            &model_id,
+                            mode_cat,
+                            &state.effort,
+                            "",
+                            "",
+                            "",
+                            &ctx_for_call,
+                            media_files,
+                            None,
+                            "app",
+                        ) {
+                            Ok((retry_reply, retry_transport)) => {
+                                if !is_gemini_generic_error_reply(&retry_reply.text) {
+                                    reply = retry_reply;
+                                    transport_used = retry_transport;
+                                }
+                            }
+                            Err(ClientError::RateLimited429(m)) => {
+                                let _ = mark_rate_limited_429(
+                                    base,
+                                    &mut accounts[idx],
+                                    15 * 60 * 1000,
+                                );
+                                last_err = format!("Rate limit 429: {}", m);
+                                continue;
+                            }
+                            Err(ClientError::AuthExpired(m)) => {
+                                return Err(format!(
+                                    "Gemini Web session expired ({}). Sign in again via /zragy-login or Settings > Application ZR > ZRagy.",
+                                    m
+                                ));
+                            }
+                            Err(_) => {}
+                        }
+                    }
+                }
                 let _ = record_usage(base, &mut accounts[idx], prompt.len(), reply.text.len());
                 state.account_email = accounts[idx].email.clone();
                 state.last_transport = transport_used.to_string();
@@ -937,6 +1153,7 @@ pub fn handle_pre_invocation(base: &Path, stdin_json: &str) -> String {
     let now = now_ms();
 
     if let Some((cmd, rest)) = parse_slash_command(last_input) {
+        let rest_first = rest.split_whitespace().next().unwrap_or("");
         if cmd == "/zragy-off" {
             state.relay_enabled = false;
             state.explicit_off = true;
@@ -952,7 +1169,7 @@ pub fn handle_pre_invocation(base: &Path, stdin_json: &str) -> String {
             return hook_result(vec![system_step("", Some(msg))], true);
         }
 
-        if cmd == "/zragy-status" || (cmd == "/zragy" && rest.eq_ignore_ascii_case("status")) {
+        if cmd == "/zragy-status" || (cmd == "/zragy" && rest_first.eq_ignore_ascii_case("status")) {
             let active_acc = pick_ready_account(&accounts, &cfg.active_account_id, now);
             let acc_label = active_acc
                 .map(|a| {
@@ -994,7 +1211,15 @@ pub fn handle_pre_invocation(base: &Path, stdin_json: &str) -> String {
             return hook_result(vec![system_step("", Some(&md))], true);
         }
 
-        if cmd == "/zragy-reset" || (cmd == "/zragy" && rest.eq_ignore_ascii_case("reset")) {
+        if cmd == "/zragy-doctor" || (cmd == "/zragy" && rest_first.eq_ignore_ascii_case("doctor")) {
+            let check_net = rest
+                .split_whitespace()
+                .any(|t| t.eq_ignore_ascii_case("--network") || t.eq_ignore_ascii_case("network"));
+            let report = run_doctor(base, None, check_net);
+            return hook_result(vec![system_step("", Some(&report.format_markdown()))], true);
+        }
+
+        if cmd == "/zragy-reset" || (cmd == "/zragy" && rest_first.eq_ignore_ascii_case("reset")) {
             state.gemini_conversation_id.clear();
             state.parent_request_id.clear();
             state.parent_response_id.clear();

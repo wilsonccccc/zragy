@@ -194,7 +194,93 @@ if os.path.isfile(cat_path):
     if not cpre or cpre[0].get("timeout") != 180:
         fail(f"catalog.json ZRagy hooksJson must have timeout == 180 (got {cpre})")
 
-print("PASS [2/5]: Desktop vs Android separation verified (timeouts=180, no cross-leaks, bin mode 0o755).")
+# Skill & Context Budget audit (Desktop + Android pack)
+def parse_frontmatter(raw):
+    norm = raw.replace("\r\n", "\n")
+    if not norm.startswith("---\n"):
+        return None
+    rest = norm[4:]
+    end = rest.find("\n---\n")
+    if end == -1:
+        end = rest.find("\n---")
+    if end == -1:
+        return None
+    name = ""
+    desc = ""
+    for line in rest[:end].splitlines():
+        t = line.strip()
+        if t.startswith("name:"):
+            name = t[5:].strip().strip('"').strip("'")
+        elif t.startswith("description:"):
+            desc = t[12:].strip().strip('"').strip("'")
+    return (name, desc)
+
+def audit_plugin_skills_and_rules(root_dir, label):
+    rules_path = os.path.join(root_dir, "rules", "AGENTS.md")
+    if not os.path.isfile(rules_path):
+        fail(f"{label}: rules/AGENTS.md is missing")
+    with open(rules_path, "r", encoding="utf-8") as f:
+        rules_txt = f.read()
+    rules_bytes = len(rules_txt.encode("utf-8"))
+    if rules_bytes > 1600:
+        fail(f"{label}: rules/AGENTS.md too large ({rules_bytes} > 1600 bytes)")
+    if "\u2014" in rules_txt:
+        fail(f"{label}: rules/AGENTS.md contains em dash")
+
+    sdir = os.path.join(root_dir, "skills")
+    if not os.path.isdir(sdir):
+        fail(f"{label}: skills/ directory is missing")
+    forbidden_skill = ("You are", "PROACTIVELY", "$ARGUMENTS", "Task tool", "[Extended thinking:]")
+    for folder in sorted(os.listdir(sdir)):
+        full = os.path.join(sdir, folder)
+        if not os.path.isdir(full):
+            continue
+        md_path = os.path.join(full, "SKILL.md")
+        if not os.path.isfile(md_path):
+            fail(f"{label}: skills/{folder}/SKILL.md missing")
+        with open(md_path, "r", encoding="utf-8") as f:
+            raw = f.read()
+        fm = parse_frontmatter(raw)
+        if fm is None:
+            fail(f"{label}: skills/{folder}/SKILL.md missing YAML frontmatter")
+        name, desc = fm
+        if name != folder:
+            fail(f"{label}: skills/{folder}/SKILL.md name={name} != folder")
+        if not desc or len(desc) > 115:
+            fail(f"{label}: skills/{folder}/SKILL.md description length={len(desc)} (must be 1..115)")
+        if "\u2014" in raw:
+            fail(f"{label}: skills/{folder}/SKILL.md contains em dash")
+        if "## Do not use this skill when" not in raw:
+            fail(f"{label}: skills/{folder}/SKILL.md missing '## Do not use this skill when'")
+        for tok in forbidden_skill:
+            if tok in raw:
+                fail(f"{label}: skills/{folder}/SKILL.md contains forbidden token '{tok}'")
+        import re as _re
+        for m in _re.finditer(r"\]\(([^)]+)\)", raw):
+            target = m.group(1).strip()
+            if not target or target.startswith(("http://", "https://", "file://", "#", "mailto:")):
+                continue
+            clean = target.split("#", 1)[0].strip()
+            if clean and not os.path.exists(os.path.join(full, clean)):
+                fail(f"{label}: skills/{folder}/SKILL.md broken relative link '{clean}'")
+    return rules_txt
+
+desktop_rules_txt = audit_plugin_skills_and_rules(repo_dir, "Desktop")
+android_pack_dir = os.path.join(android_root, "pack")
+if os.path.isdir(android_pack_dir):
+    android_rules_txt = audit_plugin_skills_and_rules(android_pack_dir, "Android pack")
+    if desktop_rules_txt != android_rules_txt:
+        fail("rules/AGENTS.md differs between Desktop and Android pack")
+    for core_skill in ("zragy", "zragy-banana", "zragy-off", "zragy-reset", "zragy-status", "zragy-veo"):
+        dp = os.path.join(repo_dir, "skills", core_skill, "SKILL.md")
+        ap = os.path.join(android_pack_dir, "skills", core_skill, "SKILL.md")
+        if not os.path.isfile(ap):
+            fail(f"Android pack missing core skill {core_skill}/SKILL.md")
+        with open(dp, "r", encoding="utf-8") as fd, open(ap, "r", encoding="utf-8") as fa:
+            if fd.read() != fa.read():
+                fail(f"Core skill {core_skill}/SKILL.md differs between Desktop and Android pack")
+
+print("PASS [2/5]: Desktop vs Android separation and skill/context budget verified (timeouts=180, no cross-leaks, bin mode 0o755).")
 PY
 
 # ---------------------------------------------------------------------------
@@ -422,7 +508,10 @@ secret_patterns = [
 
 total_files = 0
 for idx, repo in enumerate(repos):
-    out = subprocess.check_output(["git", "-C", repo, "ls-files"], text=True)
+    out = subprocess.check_output(
+        ["git", "-C", repo, "ls-files", "--cached", "--others", "--exclude-standard"],
+        text=True,
+    )
     is_plugins_repo = idx == 1
     for rel in out.splitlines():
         if not rel:

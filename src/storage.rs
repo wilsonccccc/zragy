@@ -5,7 +5,10 @@ use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone)]
 pub struct ModelInfo {
@@ -298,23 +301,35 @@ pub fn ensure_dir_0700(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub fn write_atomic_0600(path: &Path, content: &str) -> Result<(), String> {
+pub fn write_atomic_mode(path: &Path, content: &str, unix_mode: u32) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        ensure_dir_0700(parent)?;
+        if let Ok(meta) = fs::symlink_metadata(parent) {
+            if meta.file_type().is_symlink() {
+                return Err(format!("refusing to write inside symlink dir {:?}", parent));
+            }
+        }
+        if unix_mode == 0o600 {
+            ensure_dir_0700(parent)?;
+        } else {
+            fs::create_dir_all(parent).map_err(|e| format!("create_dir_all {:?}: {}", parent, e))?;
+        }
     }
     if let Ok(meta) = fs::symlink_metadata(path) {
         if meta.file_type().is_symlink() {
             return Err(format!("refusing to overwrite symlink {:?}", path));
         }
     }
-    let tmp = path.with_extension(format!("tmp.{}.{}", std::process::id(), now_ms()));
+    let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("tmp.{}.{}.{}", std::process::id(), now_ms(), seq));
     let write_res = (|| -> Result<(), std::io::Error> {
         let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let _ = f.set_permissions(fs::Permissions::from_mode(0o600));
+            let _ = f.set_permissions(fs::Permissions::from_mode(unix_mode));
         }
+        #[cfg(not(unix))]
+        let _ = unix_mode;
         f.write_all(content.as_bytes())?;
         let _ = f.sync_all();
         Ok(())
@@ -327,7 +342,7 @@ pub fn write_atomic_0600(path: &Path, content: &str) -> Result<(), String> {
         #[cfg(windows)]
         {
             if path.exists() {
-                let bak = path.with_extension(format!("bak.{}.{}", std::process::id(), now_ms()));
+                let bak = path.with_extension(format!("bak.{}.{}.{}", std::process::id(), now_ms(), seq));
                 if fs::rename(path, &bak).is_ok() {
                     if fs::rename(&tmp, path).is_ok() {
                         let _ = fs::remove_file(&bak);
@@ -343,9 +358,13 @@ pub fn write_atomic_0600(path: &Path, content: &str) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(unix_mode));
     }
     Ok(())
+}
+
+pub fn write_atomic_0600(path: &Path, content: &str) -> Result<(), String> {
+    write_atomic_mode(path, content, 0o600)
 }
 
 pub fn fnv1a_hex(input: &str) -> String {
@@ -843,6 +862,7 @@ const RESERVED_MODEL_SLUGS: &[&str] = &[
     "",
     "off",
     "status",
+    "doctor",
     "reset",
     "login",
     "logout",
@@ -874,11 +894,21 @@ pub fn sanitize_skill_slug(raw: &str) -> String {
     out.trim_matches('-').to_string()
 }
 
-pub fn resolve_skills_dir() -> Option<PathBuf> {
-    if let Ok(custom) = env::var("ZRAGY_SKILLS_DIR") {
+pub fn resolve_plugin_dir() -> Option<PathBuf> {
+    if let Ok(custom) = env::var("ZRAGY_PLUGIN_DIR") {
         let t = custom.trim();
         if !t.is_empty() {
             return Some(PathBuf::from(t));
+        }
+    }
+    if let Ok(custom) = env::var("ZRAGY_SKILLS_DIR") {
+        let t = custom.trim();
+        if !t.is_empty() {
+            if let Some(parent) = Path::new(t).parent() {
+                if parent.exists() {
+                    return Some(parent.to_path_buf());
+                }
+            }
         }
     }
     if let Ok(exe) = env::current_exe() {
@@ -888,7 +918,7 @@ pub fn resolve_skills_dir() -> Option<PathBuf> {
                     if plugin_root.join("plugin.json").is_file()
                         || plugin_root.join("skills").is_dir()
                     {
-                        return Some(plugin_root.join("skills"));
+                        return Some(plugin_root.to_path_buf());
                     }
                 }
             }
@@ -898,14 +928,24 @@ pub fn resolve_skills_dir() -> Option<PathBuf> {
         let h = PathBuf::from(home);
         let gemini_plugin = h.join(".gemini").join("config").join("plugins").join("zragy");
         if gemini_plugin.is_dir() {
-            return Some(gemini_plugin.join("skills"));
+            return Some(gemini_plugin);
         }
         let agents_plugin = h.join(".agents").join("plugins").join("zragy");
         if agents_plugin.is_dir() {
-            return Some(agents_plugin.join("skills"));
+            return Some(agents_plugin);
         }
     }
     None
+}
+
+pub fn resolve_skills_dir() -> Option<PathBuf> {
+    if let Ok(custom) = env::var("ZRAGY_SKILLS_DIR") {
+        let t = custom.trim();
+        if !t.is_empty() {
+            return Some(PathBuf::from(t));
+        }
+    }
+    resolve_plugin_dir().map(|p| p.join("skills"))
 }
 
 fn collect_desired_model_skills(models: &[ModelInfo]) -> Vec<(String, String, String)> {
@@ -938,7 +978,7 @@ fn compute_skills_signature(
     email: &str,
     desired: &[(String, String, String)],
 ) -> String {
-    let mut parts = vec![active_id.to_string(), email.to_string()];
+    let mut parts = vec!["v2".to_string(), active_id.to_string(), email.to_string()];
     for (slug, disp, mid) in desired {
         parts.push(format!("{}:{}:{}", slug, disp, mid));
     }
@@ -994,13 +1034,67 @@ pub fn sync_dynamic_model_skills(
         None => (String::new(), String::new(), String::new(), Vec::new()),
     };
 
+    if let Ok(meta) = fs::symlink_metadata(&skills_dir) {
+        if meta.file_type().is_symlink() {
+            return Err(format!("refusing to sync into symlink skills dir {:?}", skills_dir));
+        }
+    }
     fs::create_dir_all(&skills_dir)
         .map_err(|e| format!("create_dir_all {:?}: {}", skills_dir, e))?;
 
+    // Stage and atomically write all desired dynamic skills BEFORE removing stale ones.
+    // Roll back any newly created directories if a later write fails.
+    let mut newly_created_dirs: Vec<PathBuf> = Vec::new();
+    let write_all_res = (|| -> Result<(), String> {
+        for (slug, disp, _mid) in &desired {
+            let dir = skills_dir.join(format!("zragy-{}", slug));
+            if let Ok(meta) = fs::symlink_metadata(&dir) {
+                if meta.file_type().is_symlink() {
+                    return Err(format!("refusing to overwrite symlink skill dir {:?}", dir));
+                }
+            }
+            let was_missing = !dir.exists();
+            fs::create_dir_all(&dir).map_err(|e| format!("create_dir_all {:?}: {}", dir, e))?;
+            if was_missing {
+                newly_created_dirs.push(dir.clone());
+            }
+            let content = format!(
+                "---\n\
+                 name: zragy-{slug}\n\
+                 description: ZRagy relay: {disp} (active account: {lbl}).\n\
+                 ---\n\n\
+                 {marker}\n\
+                 # /zragy-{slug}\n\n\
+                 Activate ZRagy Gemini Web relay with model `{slug}` (`{disp}`, active account `{lbl}`).\n\
+                 When delegated to MCP, use a `flash_lite` subagent calling `zragy_relay_chat` with `model=\"{slug}\"` (or `zragy_generate_image` for images).\n\n\
+                 ## Do not use this skill when\n\
+                 - Running local repo edits, builds, tests, or git commands while ZRagy is OFF.\n",
+                slug = slug,
+                disp = disp,
+                lbl = active_label,
+                marker = DYNAMIC_SKILL_MARKER,
+            );
+            let file = dir.join("SKILL.md");
+            write_atomic_mode(&file, &content, 0o644)?;
+        }
+        Ok(())
+    })();
+    if let Err(e) = write_all_res {
+        for d in newly_created_dirs {
+            let _ = fs::remove_dir_all(&d);
+        }
+        return Err(e);
+    }
+
+    // Only after every desired write succeeded, remove stale dynamic/legacy dirs (skip symlinks).
     if let Ok(entries) = fs::read_dir(&skills_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if !path.is_dir() {
+            let meta = match fs::symlink_metadata(&path) {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
                 continue;
             }
             let dir_name = match path.file_name().and_then(|n| n.to_str()) {
@@ -1015,35 +1109,17 @@ pub fn sync_dynamic_model_skills(
                 continue;
             }
             let skill_md = path.join("SKILL.md");
-            let is_dynamic = fs::read_to_string(&skill_md)
-                .map(|s| s.contains(DYNAMIC_SKILL_MARKER))
-                .unwrap_or(false);
+            let is_dynamic = fs::symlink_metadata(&skill_md)
+                .map(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+                .unwrap_or(false)
+                && fs::read_to_string(&skill_md)
+                    .map(|s| s.contains(DYNAMIC_SKILL_MARKER))
+                    .unwrap_or(false);
             let is_legacy = LEGACY_STATIC_MODEL_SKILLS.contains(&dir_name);
             if is_dynamic || is_legacy {
                 let _ = fs::remove_dir_all(&path);
             }
         }
-    }
-
-    for (slug, disp, _mid) in &desired {
-        let dir = skills_dir.join(format!("zragy-{}", slug));
-        fs::create_dir_all(&dir).map_err(|e| format!("create_dir_all {:?}: {}", dir, e))?;
-        let content = format!(
-            "---\n\
-             name: zragy-{slug}\n\
-             description: Enable ZRagy Gemini Web relay using the {disp} model (active account: {lbl}).\n\
-             ---\n\n\
-             {marker}\n\
-             # /zragy-{slug}\n\n\
-             Activate ZRagy Gemini Web relay with model `{slug}` (`{disp}`, synced from active account `{lbl}`).\n\
-             Delegate the user prompt to a lightweight `flash_lite` subagent calling MCP `zragy_relay_chat` with `model=\"{slug}\"` (or MCP `zragy_generate_image` for image generation/editing).\n",
-            slug = slug,
-            disp = disp,
-            lbl = active_label,
-            marker = DYNAMIC_SKILL_MARKER,
-        );
-        let file = dir.join("SKILL.md");
-        fs::write(&file, content).map_err(|e| format!("write {:?}: {}", file, e))?;
     }
 
     let sig = compute_skills_signature(&active_id, &active_email, &desired);

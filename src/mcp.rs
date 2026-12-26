@@ -1,10 +1,12 @@
 // Clean-room JSON-RPC 2.0 MCP stdio server for ZRagy (zero external crates).
 
 use crate::desktop_login::{desktop_browser_login, import_cookies_and_sync};
+use crate::doctor::run_doctor;
 use crate::gemini_client::{
-    ensure_fresh_account_cookie, list_remote_chats, parse_feature_mode, pick_model,
-    poll_and_download_video_to, read_remote_chat, send_chat_auto, start_video_generation,
-    sync_models, ClientError, GeneratedImage, VideoGenerationResult, FEATURE_MODE_NANO_BANANA,
+    ensure_fresh_account_cookie, is_gemini_generic_error_reply, list_remote_chats,
+    looks_like_image_request, parse_feature_mode, pick_model, poll_and_download_video_to,
+    read_remote_chat, send_chat_auto, start_video_generation, sync_models, ClientError,
+    GeneratedImage, VideoGenerationResult, FEATURE_MODE_NANO_BANANA,
 };
 use crate::hook_logic::format_preview_images_markdown;
 use crate::json::{obj, parse_json, JsonValue};
@@ -177,11 +179,21 @@ fn list_tools_result() -> JsonValue {
             ),
             tool_def(
                 "zragy_status",
-                "Show current ZRagy relay status, active account email, model, and local daily request counter.",
-                obj(vec![(
-                    "session_key",
-                    obj(vec![("type", JsonValue::String("string".to_string()))]),
-                )]),
+                "Show current ZRagy relay status, active account email, model, and local daily request counter (or run diagnostics with doctor: true).",
+                obj(vec![
+                    (
+                        "session_key",
+                        obj(vec![("type", JsonValue::String("string".to_string()))]),
+                    ),
+                    (
+                        "doctor",
+                        obj(vec![("type", JsonValue::String("boolean".to_string()))]),
+                    ),
+                    (
+                        "network",
+                        obj(vec![("type", JsonValue::String("boolean".to_string()))]),
+                    ),
+                ]),
                 vec![],
             ),
             tool_def(
@@ -352,6 +364,17 @@ fn text_result(text: &str, is_error: bool) -> JsonValue {
 fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
     match name {
         "zragy_status" => {
+            if args.get("doctor").and_then(|v| v.as_bool()) == Some(true) {
+                let check_network = args
+                    .get("network")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let report = run_doctor(base, None, check_network);
+                return text_result(
+                    &report.to_json_value().to_json_pretty(),
+                    report.has_failures(),
+                );
+            }
             let session_key = args
                 .get("session_key")
                 .and_then(|v| v.as_str())
@@ -766,7 +789,161 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                     );
                 }
                 match res {
-                    Ok((reply, transport_used)) => {
+                    Ok((mut reply, mut transport_used)) => {
+                        if !is_banana_tool
+                            && feature_mode.is_none()
+                            && reply.images.is_empty()
+                            && is_gemini_generic_error_reply(&reply.text)
+                        {
+                            if looks_like_image_request(message) {
+                                let had_bound_conv = !use_conv.is_empty();
+                                let mut retry_res: Option<(
+                                    Result<
+                                        (crate::gemini_client::ChatReply, &'static str),
+                                        ClientError,
+                                    >,
+                                    bool,
+                                )> = None;
+                                if had_bound_conv {
+                                    let r1 = send_chat_auto(
+                                        base,
+                                        &mut accounts[idx],
+                                        message,
+                                        &model_id,
+                                        mode_cat,
+                                        &requested_effort,
+                                        use_conv,
+                                        use_req,
+                                        use_resp,
+                                        "",
+                                        &files,
+                                        Some(FEATURE_MODE_NANO_BANANA),
+                                        "app",
+                                    );
+                                    match r1 {
+                                        Ok((ref rr, _))
+                                            if !rr.images.is_empty()
+                                                || !is_gemini_generic_error_reply(&rr.text) =>
+                                        {
+                                            retry_res = Some((r1, true));
+                                        }
+                                        Err(ClientError::RateLimited429(_))
+                                        | Err(ClientError::AuthExpired(_)) => {
+                                            retry_res = Some((r1, true));
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                                if retry_res.is_none() {
+                                    let r2 = send_chat_auto(
+                                        base,
+                                        &mut accounts[idx],
+                                        message,
+                                        &model_id,
+                                        mode_cat,
+                                        &requested_effort,
+                                        "",
+                                        "",
+                                        "",
+                                        "",
+                                        &files,
+                                        Some(FEATURE_MODE_NANO_BANANA),
+                                        "app",
+                                    );
+                                    retry_res = Some((r2, false));
+                                }
+                                match retry_res {
+                                    Some((Ok((retry_reply, retry_transport)), used_bound))
+                                        if !retry_reply.images.is_empty()
+                                            || !is_gemini_generic_error_reply(
+                                                &retry_reply.text,
+                                            ) =>
+                                    {
+                                        let _ = record_usage(
+                                            base,
+                                            &mut accounts[idx],
+                                            message.len(),
+                                            retry_reply.text.len(),
+                                        );
+                                        relay.account_email = accounts[idx].email.clone();
+                                        relay.model = requested_model;
+                                        relay.effort = requested_effort;
+                                        relay.last_transport = retry_transport.to_string();
+                                        if used_bound || relay.gemini_conversation_id.is_empty() {
+                                            relay.gemini_conversation_id =
+                                                retry_reply.conversation_id;
+                                            relay.parent_request_id = retry_reply.request_id;
+                                            relay.parent_response_id = retry_reply.response_id;
+                                        }
+                                        let new_previews: Vec<String> = retry_reply
+                                            .images
+                                            .iter()
+                                            .filter_map(|i| i.saved_path.clone())
+                                            .collect();
+                                        if !new_previews.is_empty() {
+                                            relay.last_preview_media = new_previews;
+                                        }
+                                        let _ = save_relay(base, &relay);
+                                        return text_result(
+                                            &format_banana_mcp_output(
+                                                &retry_reply.text,
+                                                &retry_reply.images,
+                                            ),
+                                            false,
+                                        );
+                                    }
+                                    Some((Err(ClientError::RateLimited429(msg)), _)) => {
+                                        let _ = mark_rate_limited_429(
+                                            base,
+                                            &mut accounts[idx],
+                                            COOLDOWN_429_MS,
+                                        );
+                                        last_err = msg;
+                                        continue;
+                                    }
+                                    Some((Err(ClientError::AuthExpired(msg)), _)) => {
+                                        return text_result(&msg, true);
+                                    }
+                                    _ => {}
+                                }
+                            } else if transport_used == "agent" || !use_conv.is_empty() {
+                                match send_chat_auto(
+                                    base,
+                                    &mut accounts[idx],
+                                    message,
+                                    &model_id,
+                                    mode_cat,
+                                    &requested_effort,
+                                    "",
+                                    "",
+                                    "",
+                                    context_prefix,
+                                    &files,
+                                    None,
+                                    "app",
+                                ) {
+                                    Ok((retry_reply, retry_transport)) => {
+                                        if !is_gemini_generic_error_reply(&retry_reply.text) {
+                                            reply = retry_reply;
+                                            transport_used = retry_transport;
+                                        }
+                                    }
+                                    Err(ClientError::RateLimited429(msg)) => {
+                                        let _ = mark_rate_limited_429(
+                                            base,
+                                            &mut accounts[idx],
+                                            COOLDOWN_429_MS,
+                                        );
+                                        last_err = msg;
+                                        continue;
+                                    }
+                                    Err(ClientError::AuthExpired(msg)) => {
+                                        return text_result(&msg, true);
+                                    }
+                                    Err(_) => {}
+                                }
+                            }
+                        }
                         let _ = record_usage(base, &mut accounts[idx], message.len(), reply.text.len());
                         relay.account_email = accounts[idx].email.clone();
                         relay.model = requested_model;

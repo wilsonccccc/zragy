@@ -4,10 +4,11 @@ use std::env;
 use std::fs;
 use std::process;
 use zragy::desktop_login::{desktop_browser_login, import_cookies_and_sync};
+use zragy::doctor::run_doctor;
 use zragy::gemini_client::{
-    ensure_fresh_account_cookie, list_remote_chats, pick_model, poll_and_download_video_to,
-    read_remote_chat, send_chat_auto, start_video_generation, sync_models, ClientError,
-    FEATURE_MODE_NANO_BANANA,
+    ensure_fresh_account_cookie, is_gemini_generic_error_reply, list_remote_chats,
+    looks_like_image_request, pick_model, poll_and_download_video_to, read_remote_chat,
+    send_chat_auto, start_video_generation, sync_models, ClientError, FEATURE_MODE_NANO_BANANA,
 };
 use zragy::storage::{
     account_id_from_email, current_day_key, load_accounts, load_config, load_relay, now_ms,
@@ -22,6 +23,7 @@ fn usage() {
          Usage:\n\
            zragy version\n\
            zragy status\n\
+           zragy doctor [--network] [--json]\n\
            zragy login [--timeout <secs>] [--cookies <path>] [--email <email>]\n\
            zragy logout [<email_or_id>|all]\n\
            zragy sync\n\
@@ -143,6 +145,19 @@ fn main() {
                 );
             } else {
                 println!("active: (none)");
+            }
+        }
+        "doctor" => {
+            let check_network = args.iter().skip(1).any(|a| a == "--network");
+            let as_json = args.iter().skip(1).any(|a| a == "--json");
+            let report = run_doctor(&base, None, check_network);
+            if as_json {
+                println!("{}", report.to_json_value().to_json_pretty());
+            } else {
+                println!("{}", report.format_markdown());
+            }
+            if report.has_failures() {
+                process::exit(1);
             }
         }
         "login" => {
@@ -541,7 +556,53 @@ fn main() {
                 fm,
                 &transport,
             ) {
-                Ok((reply, _used)) => {
+                Ok((mut reply, used)) => {
+                    if fm.is_none()
+                        && reply.images.is_empty()
+                        && is_gemini_generic_error_reply(&reply.text)
+                    {
+                        if looks_like_image_request(&prompt) {
+                            if let Ok((r2, _)) = send_chat_auto(
+                                &base,
+                                &mut accounts[idx],
+                                &prompt,
+                                &model_id,
+                                mode_cat,
+                                &effort,
+                                "",
+                                "",
+                                "",
+                                "",
+                                &files,
+                                Some(FEATURE_MODE_NANO_BANANA),
+                                "app",
+                            ) {
+                                if !r2.images.is_empty() || !is_gemini_generic_error_reply(&r2.text) {
+                                    reply = r2;
+                                }
+                            }
+                        } else if used == "agent" {
+                            if let Ok((r2, _)) = send_chat_auto(
+                                &base,
+                                &mut accounts[idx],
+                                &prompt,
+                                &model_id,
+                                mode_cat,
+                                &effort,
+                                "",
+                                "",
+                                "",
+                                "",
+                                &files,
+                                None,
+                                "app",
+                            ) {
+                                if !is_gemini_generic_error_reply(&r2.text) {
+                                    reply = r2;
+                                }
+                            }
+                        }
+                    }
                     let _ = record_usage(&base, &mut accounts[idx], prompt.len(), reply.text.len());
                     println!("{}", reply.text);
                     for img in &reply.images {
