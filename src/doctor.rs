@@ -154,11 +154,6 @@ fn unix_mode(path: &Path) -> Option<u32> {
     fs::metadata(path).ok().map(|m| m.permissions().mode() & 0o777)
 }
 
-#[cfg(not(unix))]
-fn unix_mode(_path: &Path) -> Option<u32> {
-    None
-}
-
 fn is_executable(path: &Path) -> bool {
     if !path.is_file() {
         return false;
@@ -827,27 +822,34 @@ pub fn run_doctor_with_home(
         .iter()
         .filter(|a| a.cooldown_until_ms > now)
         .count();
-    let mut perm_warns = Vec::new();
-    #[cfg(unix)]
-    {
-        let acc_dir = base.join("accounts");
-        if let Ok(entries) = fs::read_dir(&acc_dir) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.extension().and_then(|e| e.to_str()) == Some("json") {
-                    if let Some(m) = unix_mode(&p) {
-                        if m & 0o077 != 0 {
-                            perm_warns.push(format!(
-                                "{} mode {:o}",
-                                p.file_name().and_then(|n| n.to_str()).unwrap_or("?"),
-                                m
-                            ));
+    let perm_warns: Vec<String> = {
+        #[cfg(unix)]
+        {
+            let mut warns = Vec::new();
+            let acc_dir = base.join("accounts");
+            if let Ok(entries) = fs::read_dir(&acc_dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.extension().and_then(|e| e.to_str()) == Some("json") {
+                        if let Some(m) = unix_mode(&p) {
+                            if m & 0o077 != 0 {
+                                warns.push(format!(
+                                    "{} mode {:o}",
+                                    p.file_name().and_then(|n| n.to_str()).unwrap_or("?"),
+                                    m
+                                ));
+                            }
                         }
                     }
                 }
             }
+            warns
         }
-    }
+        #[cfg(not(unix))]
+        {
+            Vec::new()
+        }
+    };
     let cache_dir = preview_cache_dir(base);
     let cache_count = fs::read_dir(&cache_dir)
         .map(|it| {

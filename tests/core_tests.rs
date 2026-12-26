@@ -1092,7 +1092,7 @@ fn test_package_version_matches_plugin_json() {
         .and_then(|v| v.as_str())
         .expect("plugin.json version");
     assert_eq!(env!("CARGO_PKG_VERSION"), plugin_ver);
-    assert_eq!(plugin_ver, "1.3.6-zr");
+    assert_eq!(plugin_ver, "1.3.7-zr");
 }
 
 #[test]
@@ -2805,7 +2805,7 @@ fn test_extract_transcript_context_recovers_direct_hook_replies_and_filters_doct
         r#"{"step_index":1,"type":"USER_INPUT","content":"<USER_REQUEST>Buatkan ide logo ungu</USER_REQUEST>"}"#,
         r#"{"step_index":2,"type":"SYSTEM_MESSAGE","content":"The following system message was injected by a PreInvocation hook:\nGunakan monogram ZR ungu minimalis.\n\n> [ZRagy | neon | /agent | 0 Antigravity tokens]\n</SYSTEM_MESSAGE>"}"#,
         r#"{"step_index":3,"type":"USER_INPUT","content":"<USER_REQUEST>/zragy doctor --network</USER_REQUEST>"}"#,
-        r#"{"step_index":4,"type":"SYSTEM_MESSAGE","content":"The following system message was injected by a PreInvocation hook:\n**ZRagy Doctor (`v1.3.6-zr`)**\n- [PASS] `home_dir`: present\n</SYSTEM_MESSAGE>"}"#,
+        r#"{"step_index":4,"type":"SYSTEM_MESSAGE","content":"The following system message was injected by a PreInvocation hook:\n**ZRagy Doctor (`v1.3.7-zr`)**\n- [PASS] `home_dir`: present\n</SYSTEM_MESSAGE>"}"#,
         r#"{"step_index":5,"type":"USER_INPUT","content":"<USER_REQUEST>Coba lihat gambarnya</USER_REQUEST>"}"#,
     ];
     fs::write(&tpath, lines.join("\n")).expect("write transcript");
