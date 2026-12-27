@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-site-verification" content="GpfLv_-wKhBG91g-4gqEudFKKxzJDTtD6Lw4PPnYwJw" />
-  <title>ZRagy v1.3.8-zr | Separate Gemini Web Quota (0 Antigravity Tokens) for Desktop &amp; Android</title>
+  <title>ZRagy v1.3.8-zr | Separate Gemini Web Quota (0 Antigravity Tokens) &amp; MCP Server</title>
   <link rel="icon" type="image/svg+xml" href="images/zr-signature-logo.svg">
-  <meta name="description" content="ZRagy is a clean-room Pure Rust (std-only, zero external crates) plugin for Antigravity Desktop and Antigravity ZR (Android). Use your separate Gemini Web quota with 0 Antigravity tokens and 1-to-1 bound, 2-way synced conversations.">
+  <meta name="description" content="ZRagy is a clean-room Pure Rust (std-only, zero external crates) plugin and stdio MCP server for Antigravity Desktop, Antigravity ZR (Android), and MCP clients. Route daily chat to Gemini Web at 0 Antigravity tokens with 1-to-1 bound, 2-way synced conversations.">
   <link rel="canonical" href="https://zamallrock.github.io/zragy/">
   <meta property="og:title" content="ZRagy v1.3.8-zr | Separate Gemini Web Quota (0 Antigravity Tokens)">
-  <meta property="og:description" content="Clean-room Pure Rust plugin for Antigravity Desktop (Windows, macOS, Linux) and Antigravity ZR (Android ARM64). Keep conversations bound 1-to-1 with Auto-Handoff and 0 local tokens for daily chat.">
+  <meta property="og:description" content="Clean-room Pure Rust plugin and stdio MCP server (Glama 100%, TDQS A) for Antigravity Desktop and Antigravity ZR (Android ARM64). 1-to-1 bound conversations, Auto-Handoff, and 0 local tokens for daily chat.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://zamallrock.github.io/zragy/">
   <meta property="og:image" content="https://zamallrock.github.io/zragy/zragy-social-preview.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ZRagy v1.3.8-zr | Separate Gemini Web Quota (0 Antigravity Tokens)">
-  <meta name="twitter:description" content="Pure Rust plugin for Antigravity Desktop and Android ZR. 1-to-1 bound Gemini Web conversations, Auto-Handoff, dynamic account models, and 429 failover.">
+  <meta name="twitter:description" content="Pure Rust plugin and stdio MCP server (Glama 100%, TDQS A) for Antigravity Desktop and Android ZR. 1-to-1 bound Gemini Web conversations, Auto-Handoff, dynamic models, and 429 failover.">
   <meta name="twitter:image" content="https://zamallrock.github.io/zragy/zragy-social-preview.png">
   <script type="application/ld+json">
   {
@@ -26,8 +26,9 @@
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "Windows, macOS, Linux, Android",
     "license": "https://www.apache.org/licenses/LICENSE-2.0",
-    "description": "Clean-room Pure Rust (std-only) plugin connecting a separate Gemini Web quota to Antigravity Desktop and Antigravity ZR (Android) with 0 Antigravity tokens on direct chat turns and 1-to-1 synced conversations.",
+    "description": "Clean-room Pure Rust (std-only) plugin and stdio MCP server connecting a separate Gemini Web quota to Antigravity Desktop, Antigravity ZR (Android), and standalone MCP clients with 0 Antigravity tokens on direct chat turns.",
     "url": "https://zamallrock.github.io/zragy/",
+    "sameAs": "https://glama.ai/mcp/servers/zamallrock/zragy",
     "codeRepository": "https://github.com/zamallrock/zragy",
     "downloadUrl": "https://github.com/zamallrock/zragy/releases/tag/v1.3.8-zr",
     "offers": {
@@ -45,6 +46,7 @@
     "url": "https://zamallrock.github.io/zragy/",
     "sameAs": [
       "https://github.com/zamallrock",
+      "https://glama.ai/mcp/servers/zamallrock/zragy",
       "https://www.instagram.com/zamallrock/",
       "https://www.tiktok.com/@zamallrock",
       "https://farcaster.xyz/zamallrock",
@@ -59,19 +61,17 @@
       --surface-alt: #11131D;
       --border: #26293B;
       --border-soft: #1E2131;
-      --primary: #9333EA;
+      --border-control: #687299;
       --purple: #690AAE;
+      --purple-hover: #7e1fd0;
       --purple-lt: #9635DA;
-      --purple-soft: rgba(139, 92, 246, 0.14);
-      --violet: #A78BFA;
-      --cyan: #22D3EE;
-      --amber: #FBBF24;
-      --slate: #94A3B8;
-      --emerald: #22c55e;
-      --emerald-soft: rgba(34, 197, 94, 0.12);
+      --purple-soft: #241638;
+      --accent-text: #c084fc;
+      --focus: #d8b4fe;
+      --proof-green: #4ade80;
       --text: #eef2ff;
       --muted: #a1abca;
-      --dim: #7c87a6;
+      --dim: #9ba6c4;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
       --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     }
@@ -87,14 +87,13 @@
     body {
       margin: 0;
       background:
-        radial-gradient(880px 420px at 38% -120px, rgba(105, 10, 174, 0.24), transparent 68%),
-        radial-gradient(640px 320px at 78% -90px, rgba(34, 211, 238, 0.08), transparent 65%),
+        radial-gradient(840px 360px at 50% -140px, rgba(105, 10, 174, 0.24), transparent 70%),
         var(--bg);
       color: var(--text);
       font-family: var(--sans);
-      line-height: 1.55;
+      line-height: 1.58;
       -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
+      overflow-x: clip;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -104,6 +103,7 @@
       *, *::before, *::after {
         transition: none !important;
         animation: none !important;
+        transform: none !important;
       }
     }
 
@@ -112,80 +112,160 @@
       text-decoration: none;
     }
 
+    /* Base-layer pointer affordance and focus ring (R-32, R-39) */
+    a[href],
+    button:not(:disabled),
+    summary,
+    [role="tab"] {
+      cursor: pointer;
+    }
+
+    button:disabled,
+    [aria-disabled="true"] {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: 12px;
+      top: -64px;
+      z-index: 100;
+      background: var(--purple);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.88rem;
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--focus);
+    }
+
+    .skip-link:focus-visible {
+      top: 12px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
     code {
       font-family: var(--mono);
-      font-size: 0.88em;
-      background: rgba(150, 53, 218, 0.12);
-      border: 1px solid rgba(150, 53, 218, 0.26);
+      font-size: 0.87em;
+      background: var(--purple-soft);
+      border: 1px solid rgba(150, 53, 218, 0.45);
       color: #e9d5ff;
       padding: 0.1em 0.38em;
-      border-radius: 5px;
+      border-radius: 4px;
+      word-break: break-word;
     }
 
     .container {
       width: 100%;
       max-width: 1040px;
       margin: 0 auto;
-      padding: 0 20px;
+      padding: 0 24px;
     }
 
-    /* Header */
+    /* Sticky Header (single glass element, within R-10 dose cap) */
     .topbar {
       position: sticky;
       top: 0;
       z-index: 20;
-      background: rgba(14, 15, 22, 0.88);
-      backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--border-soft);
+      background: rgba(14, 15, 22, 0.9);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
     }
 
     .topbar-inner {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
       min-height: 64px;
-      padding-top: 6px;
-      padding-bottom: 6px;
+      padding-top: 8px;
+      padding-bottom: 8px;
     }
 
     .brand {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 10px;
       min-width: 0;
+      min-height: 44px;
     }
 
     .brand img {
-      height: 30px;
+      height: 28px;
       width: auto;
       display: block;
     }
 
     .ver-pill {
       font-family: var(--mono);
-      font-size: 0.72rem;
+      font-size: 0.74rem;
       font-weight: 600;
       color: #e9d5ff;
       background: var(--purple-soft);
-      border: 1px solid rgba(150, 53, 218, 0.45);
-      padding: 2px 8px;
+      border: 1px solid rgba(150, 53, 218, 0.6);
+      padding: 2px 9px;
       border-radius: 999px;
       white-space: nowrap;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nav-links a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--muted);
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+      background: var(--surface);
+    }
+
+    .nav-links a:active {
+      background: var(--purple-soft);
     }
 
     .nav-right {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
+      flex-shrink: 0;
     }
 
     .lang-toggle {
       display: inline-flex;
       background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 9px;
+      border: 1px solid var(--border-control);
+      border-radius: 8px;
       padding: 2px;
+      gap: 2px;
     }
 
     .lang-btn {
@@ -200,14 +280,18 @@
       font-family: var(--sans);
       font-size: 0.78rem;
       font-weight: 700;
-      padding: 0 12px;
-      border-radius: 7px;
-      cursor: pointer;
+      padding: 0 10px;
+      border-radius: 6px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .lang-btn:hover {
+      color: var(--text);
     }
 
     .lang-btn.active {
-      background: var(--primary);
-      color: #fff;
+      background: var(--purple);
+      color: #ffffff;
     }
 
     .nav-gh {
@@ -215,25 +299,30 @@
       align-items: center;
       justify-content: center;
       min-height: 44px;
-      font-size: 0.82rem;
+      font-size: 0.84rem;
       font-weight: 650;
       color: var(--text);
       background: var(--surface);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-control);
       padding: 0 14px;
-      border-radius: 9px;
+      border-radius: 8px;
       white-space: nowrap;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
     }
 
     .nav-gh:hover {
-      border-color: var(--violet);
+      border-color: var(--focus);
+      background: var(--purple-soft);
+    }
+
+    .nav-gh:active {
+      transform: translateY(1px);
     }
 
     /* Hero */
     .hero {
       position: relative;
-      overflow: hidden;
-      padding: 48px 0 32px;
+      padding: 52px 0 32px;
       text-align: center;
     }
 
@@ -247,56 +336,37 @@
       inset: 0;
       pointer-events: none;
       z-index: 0;
-      background: url("images/mascot-smirk.webp") center 8% / min(440px, 80%) no-repeat;
-      opacity: 0.24;
-      -webkit-mask-image: radial-gradient(ellipse 72% 78% at 50% 42%, #000 42%, transparent 96%);
-      mask-image: radial-gradient(ellipse 72% 78% at 50% 42%, #000 42%, transparent 96%);
+      background: url("images/mascot-smirk.webp") center 6% / min(420px, 78%) no-repeat;
+      opacity: 0.2;
+      -webkit-mask-image: radial-gradient(ellipse 70% 76% at 50% 42%, #000 40%, transparent 95%);
+      mask-image: radial-gradient(ellipse 70% 76% at 50% 42%, #000 40%, transparent 95%);
     }
 
-    .eyebrow {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      color: #d8b4fe;
-      background: var(--purple-soft);
-      border: 1px solid rgba(150, 53, 218, 0.4);
-      padding: 5px 12px;
-      border-radius: 999px;
-      margin-bottom: 18px;
-      max-width: 100%;
-      text-align: center;
-    }
-
-    .dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--emerald);
-      display: inline-block;
-      flex-shrink: 0;
+    .hero-platform {
+      margin: 0 0 14px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      color: var(--dim);
     }
 
     h1 {
-      margin: 0 auto 14px;
-      max-width: 900px;
-      font-size: clamp(1.85rem, 4vw, 2.75rem);
+      margin: 0 auto 16px;
+      max-width: 920px;
+      font-size: clamp(1.72rem, 3.7vw, 2.62rem);
       line-height: 1.15;
       letter-spacing: -0.025em;
       font-weight: 800;
     }
 
     .accent-text {
-      color: var(--violet);
+      color: var(--accent-text);
       white-space: nowrap;
     }
 
     .hero-sub {
-      margin: 0 auto 26px;
+      margin: 0 auto 28px;
       max-width: 680px;
-      font-size: 1.02rem;
+      font-size: clamp(0.96rem, 1.5vw, 1.05rem);
       color: var(--muted);
     }
 
@@ -305,7 +375,7 @@
       flex-wrap: wrap;
       justify-content: center;
       gap: 10px;
-      margin-bottom: 30px;
+      margin-bottom: 36px;
     }
 
     .btn {
@@ -316,19 +386,24 @@
       font-size: 0.9rem;
       font-weight: 650;
       padding: 10px 18px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      transition: border-color 0.15s ease, background 0.15s ease;
+      border-radius: 8px;
+      border: 1px solid var(--border-control);
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
     }
 
     .btn-primary {
-      background: var(--primary);
-      border-color: rgba(167, 139, 250, 0.5);
-      color: #fff;
+      background: var(--purple);
+      border-color: var(--purple-lt);
+      color: #ffffff;
     }
 
     .btn-primary:hover {
-      background: var(--purple-lt);
+      background: var(--purple-hover);
+      border-color: var(--focus);
     }
 
     .btn-secondary {
@@ -337,117 +412,116 @@
     }
 
     .btn-secondary:hover {
-      border-color: var(--cyan);
+      border-color: var(--focus);
+      background: var(--purple-soft);
     }
 
-    .stats-grid {
+    /* Horizontal factual spec strip (replaces uniform boxed stat grid) */
+    .spec-strip {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
       text-align: left;
     }
 
-    .stat-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 16px;
+    .spec-item {
+      padding: 16px 18px;
+      border-right: 1px solid var(--border);
+      min-width: 0;
     }
 
-    .stat-val {
+    .spec-item:last-child {
+      border-right: 0;
+    }
+
+    .spec-val {
       font-family: var(--mono);
-      font-size: 1.15rem;
+      font-size: 1.05rem;
       font-weight: 700;
       color: var(--text);
       margin-bottom: 3px;
     }
 
-    .stat-val.emerald {
-      color: var(--emerald);
+    .spec-val.highlight {
+      color: var(--accent-text);
     }
 
-    .stat-val.cyan {
-      color: var(--cyan);
-    }
-
-    .stat-val.violet {
-      color: var(--violet);
-    }
-
-    .stat-val.amber {
-      color: var(--amber);
-    }
-
-    .stat-lbl {
-      font-size: 0.8rem;
+    .spec-lbl {
+      font-size: 0.82rem;
       color: var(--muted);
     }
 
     /* Sections */
     section {
-      padding: 26px 0;
+      padding: 36px 0;
+      scroll-margin-top: 76px;
+    }
+
+    .section-head {
+      margin-bottom: 20px;
     }
 
     .section-title {
       margin: 0 0 6px;
-      font-size: 1.38rem;
+      font-size: clamp(1.28rem, 2.4vw, 1.5rem);
       font-weight: 750;
       letter-spacing: -0.015em;
     }
 
     .section-sub {
-      margin: 0 0 18px;
+      margin: 0;
       color: var(--muted);
       font-size: 0.94rem;
+      max-width: 700px;
     }
 
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-    }
-
-    .card {
+    /* Why ZRagy: asymmetric lead panel + flat 3-column spec list */
+    .lead-feature {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px 18px;
+      border-radius: 10px;
+      padding: 22px 24px;
+      margin-bottom: 22px;
     }
 
-    .card h3 {
-      margin: 0 0 6px;
-      font-size: 1rem;
-      font-weight: 700;
+    .lead-feature h3 {
+      margin: 0 0 8px;
+      font-size: 1.08rem;
+      font-weight: 750;
       color: var(--text);
     }
 
-    .card p {
+    .lead-feature > p {
       margin: 0;
-      font-size: 0.9rem;
+      font-size: 0.94rem;
       color: var(--muted);
+      max-width: 820px;
     }
 
-    /* Folded proof details */
     details.proof-box {
-      margin-top: 14px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      overflow: hidden;
+      margin-top: 16px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border-control);
+      border-radius: 8px;
     }
 
     details.proof-box summary {
-      cursor: pointer;
       list-style: none;
       min-height: 44px;
-      padding: 12px 18px;
+      padding: 10px 16px;
       font-weight: 650;
-      font-size: 0.92rem;
-      color: var(--emerald);
+      font-size: 0.9rem;
+      color: var(--proof-green);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      transition: background 0.15s ease;
+    }
+
+    details.proof-box summary:hover {
+      background: rgba(105, 10, 174, 0.14);
     }
 
     details.proof-box summary::-webkit-details-marker {
@@ -457,8 +531,8 @@
     details.proof-box summary::after {
       content: "+";
       font-family: var(--mono);
-      font-size: 1.05rem;
-      color: var(--muted);
+      font-size: 1.1rem;
+      color: var(--text);
       flex-shrink: 0;
     }
 
@@ -467,19 +541,18 @@
     }
 
     details.proof-box[open] summary {
-      border-bottom: 1px solid var(--border-soft);
+      border-bottom: 1px solid var(--border);
     }
 
     .proof-body {
-      padding: 16px 18px;
-      background: var(--surface-alt);
+      padding: 16px;
     }
 
     .proof-body img {
       display: block;
       width: 100%;
       height: auto;
-      border-radius: 8px;
+      border-radius: 6px;
       border: 1px solid var(--border);
       margin-bottom: 12px;
     }
@@ -492,20 +565,45 @@
     }
 
     .proof-body li + li {
-      margin-top: 5px;
+      margin-top: 6px;
     }
 
-    /* Install Tabs */
+    .pillars-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .pillar {
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      min-width: 0;
+    }
+
+    .pillar h3 {
+      margin: 0 0 6px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .pillar p {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    /* Tabs (shared by #workflow and #install) */
     .tabs {
       display: inline-flex;
+      flex-wrap: wrap;
       gap: 4px;
       background: var(--surface);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-control);
       padding: 4px;
       border-radius: 10px;
       margin-bottom: 14px;
       max-width: 100%;
-      overflow-x: auto;
     }
 
     .tab-btn {
@@ -521,44 +619,82 @@
       font-weight: 650;
       padding: 0 16px;
       border-radius: 7px;
-      cursor: pointer;
       white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease;
     }
 
-    .tab-btn.active {
-      background: var(--primary);
-      color: #fff;
+    .tab-btn:hover {
+      color: var(--text);
+      background: rgba(105, 10, 174, 0.18);
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--purple);
+      color: #ffffff;
     }
 
     .tab-panel {
-      display: none;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
+      border-radius: 10px;
+      padding: 20px;
     }
 
-    .tab-panel.active {
+    .tab-panel[hidden] {
+      display: none;
+    }
+
+    /* Workflow visual gallery */
+    .shot-frame {
+      margin: 0;
+      text-align: center;
+    }
+
+    .shot-frame img {
       display: block;
+      margin: 0 auto;
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+      border: 1px solid var(--border);
     }
 
+    .shot-frame.android-shot img {
+      max-width: 560px;
+      width: 100%;
+    }
+
+    .shot-caption {
+      margin-top: 10px;
+      font-size: 0.84rem;
+      color: var(--dim);
+      text-align: left;
+    }
+
+    .indicator-wrap {
+      margin-top: 18px;
+    }
+
+    /* Code & copy box */
     .cmd-box {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
       background: var(--surface-alt);
       border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 10px 12px;
+      border-radius: 8px;
+      padding: 12px 14px;
       margin-bottom: 16px;
       overflow-x: auto;
     }
 
     .cmd-box pre {
       margin: 0;
+      padding-top: 8px;
       font-family: var(--mono);
-      font-size: 0.85rem;
+      font-size: 0.84rem;
+      line-height: 1.5;
       color: #e9d5ff;
       white-space: pre;
     }
@@ -568,31 +704,36 @@
       align-items: center;
       justify-content: center;
       min-height: 44px;
-      min-width: 64px;
+      min-width: 72px;
       flex-shrink: 0;
       background: var(--surface);
       color: var(--text);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-control);
       border-radius: 7px;
-      padding: 0 12px;
-      font-size: 0.8rem;
+      padding: 0 14px;
+      font-size: 0.82rem;
       font-weight: 650;
-      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
     }
 
     .copy-btn:hover {
-      border-color: var(--cyan);
+      border-color: var(--focus);
+      background: var(--purple-soft);
+    }
+
+    .copy-btn:active {
+      transform: translateY(1px);
     }
 
     .step-list {
       margin: 0;
       padding-left: 20px;
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: 0.91rem;
     }
 
     .step-list li {
-      margin-bottom: 8px;
+      margin-bottom: 10px;
     }
 
     .step-list li:last-child {
@@ -603,11 +744,21 @@
       color: var(--text);
     }
 
-    /* Commands table */
+    .inline-link {
+      color: var(--accent-text);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .inline-link:hover {
+      color: var(--focus);
+    }
+
+    /* Tables */
     .table-wrap {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 10px;
       overflow-x: auto;
     }
 
@@ -619,8 +770,8 @@
 
     th, td {
       text-align: left;
-      padding: 10px 14px;
-      font-size: 0.87rem;
+      padding: 11px 14px;
+      font-size: 0.88rem;
       border-bottom: 1px solid var(--border-soft);
       vertical-align: top;
     }
@@ -642,24 +793,27 @@
       color: var(--muted);
     }
 
+    td strong {
+      color: var(--text);
+    }
+
     .optional-note {
-      margin: 12px 0 0;
-      padding: 10px 14px;
+      margin: 14px 0 0;
+      padding: 12px 16px;
       background: var(--surface);
-      border: 1px solid var(--border-soft);
-      border-left: 3px solid var(--purple-lt);
+      border: 1px solid var(--border);
       border-radius: 8px;
-      font-size: 0.84rem;
+      font-size: 0.86rem;
       color: var(--muted);
     }
 
     /* Footer */
     footer {
-      margin-top: 24px;
-      padding: 22px 0 34px;
-      border-top: 1px solid var(--border-soft);
+      margin-top: 28px;
+      padding: 24px 0 36px;
+      border-top: 1px solid var(--border);
       color: var(--dim);
-      font-size: 0.82rem;
+      font-size: 0.84rem;
     }
 
     .footer-inner {
@@ -667,20 +821,20 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
     }
 
     .footer-links {
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
+      gap: 4px 14px;
     }
 
     .footer-brand {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      color: var(--slate);
+      color: var(--muted);
     }
 
     .footer-brand img {
@@ -693,237 +847,413 @@
       display: inline-flex;
       align-items: center;
       min-height: 44px;
+      transition: color 0.15s ease;
     }
 
     .footer-links a:hover {
-      color: var(--cyan);
+      color: var(--accent-text);
     }
 
     .footer-socials {
       display: flex;
-      flex-wrap: nowrap;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 18px;
-      margin-top: 8px;
-      padding-top: 6px;
+      gap: 6px 18px;
+      margin-top: 10px;
+      padding-top: 10px;
       border-top: 1px solid var(--border-soft);
     }
 
     .footer-socials a.social-link {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      min-height: 36px;
-      font-size: 0.78rem;
-      opacity: 0.88;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0 6px;
+      font-size: 0.82rem;
+      color: var(--dim);
       white-space: nowrap;
-      transition: color 0.15s ease, opacity 0.15s ease;
+      transition: color 0.15s ease;
     }
 
     .footer-socials a.social-link:hover {
-      color: var(--cyan);
-      opacity: 1;
+      color: var(--accent-text);
     }
 
     .social-link svg {
-      width: 14px;
-      height: 14px;
+      width: 15px;
+      height: 15px;
       fill: currentColor;
       flex-shrink: 0;
       display: block;
     }
 
-    @media (max-width: 720px) {
-      .stats-grid {
+    /* Tablet breakpoint (601px - 880px) */
+    @media (max-width: 880px) {
+      .nav-links {
+        display: none;
+      }
+      .spec-strip {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
-      .features-grid {
-        grid-template-columns: 1fr;
+      .spec-item:nth-child(2n) {
+        border-right: 0;
+      }
+      .spec-item:nth-child(-n+2) {
+        border-bottom: 1px solid var(--border);
+      }
+      .pillars-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    /* Mobile breakpoint (<= 600px) */
+    @media (max-width: 600px) {
+      .container {
+        padding: 0 16px;
       }
       .hero {
-        padding: 34px 0 22px;
+        padding: 34px 0 24px;
       }
       .hero-mascot {
-        background-position: center 6%;
-        background-size: min(330px, 88%);
-        opacity: 0.16;
+        background-position: center 4%;
+        background-size: min(300px, 84%);
+        opacity: 0.14;
+      }
+      section {
+        padding: 26px 0;
+      }
+      .cta-row {
+        flex-direction: column;
       }
       .btn {
         width: 100%;
       }
-      .container {
-        padding: 0 16px;
+      .pillars-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
       }
-      .eyebrow {
-        font-size: 0.74rem;
+      .lead-feature,
+      .tab-panel {
+        padding: 16px;
       }
-    }
-
-    @media (max-width: 480px) {
-      .container {
-        padding: 0 12px;
+      .tabs {
+        display: flex;
+        width: 100%;
       }
-      .footer-socials {
-        justify-content: space-between;
-        gap: 8px;
+      .tab-btn {
+        flex: 1 1 auto;
+        padding: 0 10px;
+        font-size: 0.82rem;
       }
-      .footer-socials a.social-link {
-        font-size: 0.75rem;
-        gap: 4px;
+      .cmd-box {
+        flex-direction: column;
+        align-items: stretch;
       }
-      .social-link svg {
-        width: 13px;
-        height: 13px;
+      .cmd-box pre {
+        padding-top: 0;
+      }
+      .copy-btn {
+        width: 100%;
       }
       .brand img {
         height: 22px;
       }
       .ver-pill {
-        font-size: 0.65rem;
-        padding: 2px 5px;
-      }
-      .lang-btn {
-        min-width: 38px;
-        padding: 0 8px;
-        font-size: 0.72rem;
+        font-size: 0.68rem;
+        padding: 2px 6px;
       }
       .nav-gh {
         padding: 0 10px;
-        font-size: 0.75rem;
+        font-size: 0.78rem;
       }
       .nav-right {
         gap: 6px;
       }
-      .brand {
-        gap: 6px;
+      /* Reflow tables cleanly on mobile so no columns clip off-screen */
+      table {
+        min-width: 0;
+      }
+      .indicator-table thead {
+        display: none;
+      }
+      .indicator-table,
+      .indicator-table tbody,
+      .indicator-table tr,
+      .indicator-table td {
+        display: block;
+        width: 100%;
+      }
+      .indicator-table tr {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--border);
+      }
+      .indicator-table tr:last-child {
+        border-bottom: 0;
+      }
+      .indicator-table td {
+        padding: 4px 0;
+        border-bottom: 0;
+      }
+      .indicator-table td::before {
+        content: attr(data-label) ": ";
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: var(--dim);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      .commands-table th:first-child,
+      .commands-table td:first-child {
+        width: 38%;
+      }
+    }
+
+    @media (max-width: 380px) {
+      .spec-strip {
+        grid-template-columns: 1fr;
+      }
+      .spec-item {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+      .spec-item:last-child {
+        border-bottom: 0;
       }
     }
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main-content" data-en="Skip to main content" data-id="Lewati ke konten utama">Skip to main content</a>
+  <div id="live-status" class="sr-only" role="status" aria-live="polite"></div>
+
   <header class="topbar">
     <div class="container topbar-inner">
       <a class="brand" href="#top" aria-label="ZRagy Home">
-        <img src="images/logo.png" alt="ZRagy">
+        <img src="images/logo.png" alt="ZRagy" width="512" height="229" fetchpriority="high">
         <span id="zragy-ver-pill" class="ver-pill">v1.3.8-zr</span>
       </a>
+      <nav class="nav-links" aria-label="Page sections">
+        <a href="#why" data-en="Why ZRagy" data-id="Mengapa ZRagy">Why ZRagy</a>
+        <a href="#workflow" data-en="Chat &amp; Handoff" data-id="Chat &amp; Handoff">Chat &amp; Handoff</a>
+        <a href="#install" data-en="Install &amp; MCP" data-id="Instal &amp; MCP">Install &amp; MCP</a>
+        <a href="#commands" data-en="Commands" data-id="Perintah">Commands</a>
+      </nav>
       <div class="nav-right">
         <div class="lang-toggle" role="group" aria-label="Language">
-          <button class="lang-btn active" type="button" data-lang="en">EN</button>
-          <button class="lang-btn" type="button" data-lang="id">ID</button>
+          <button class="lang-btn active" type="button" data-lang="en" aria-pressed="true">EN</button>
+          <button class="lang-btn" type="button" data-lang="id" aria-pressed="false">ID</button>
         </div>
         <a class="nav-gh" href="https://github.com/zamallrock/zragy" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
   </header>
 
-  <main id="top" class="container">
-    <section class="hero">
+  <main id="main-content" class="container">
+    <section id="top" class="hero">
       <div class="hero-mascot" aria-hidden="true"></div>
-      <div class="eyebrow">
-        <span class="dot"></span>
-        <span data-en="Antigravity Desktop + Antigravity ZR (Android)" data-id="Antigravity Desktop + Antigravity ZR (Android)">Antigravity Desktop + Antigravity ZR (Android)</span>
-      </div>
+      <p class="hero-platform" data-en="Antigravity Desktop &middot; Antigravity ZR (Android) &middot; Standalone MCP" data-id="Antigravity Desktop &middot; Antigravity ZR (Android) &middot; Standalone MCP">Antigravity Desktop &middot; Antigravity ZR (Android) &middot; Standalone MCP</p>
       <h1 data-en="Use Your Separate Gemini Web Quota in Antigravity with <span class='accent-text'>0 Local Tokens</span>" data-id="Pakai Kuota Gemini Web Terpisah di Antigravity dengan <span class='accent-text'>0 Token Lokal</span>">Use Your Separate Gemini Web Quota in Antigravity with <span class="accent-text">0 Local Tokens</span></h1>
-      <p class="hero-sub" data-en="Clean-room Pure Rust (std-only, zero external crates) plugin that routes daily chat, research, and file discussions to your separate Gemini Web quota while keeping each conversation bound 1-to-1 and synced two ways with Auto-Handoff." data-id="Plugin clean-room Pure Rust (std-only, tanpa crate eksternal) yang mengarahkan obrolan harian, riset, dan diskusi file ke kuota Gemini Web terpisah dengan percakapan terikat 1-ke-1 dan sinkron 2 arah lewat Auto-Handoff.">Clean-room Pure Rust (std-only, zero external crates) plugin that routes daily chat, research, and file discussions to your separate Gemini Web quota while keeping each conversation bound 1-to-1 and synced two ways with Auto-Handoff.</p>
+      <p class="hero-sub" data-en="Clean-room Pure Rust (std-only, zero external crates) plugin and stdio MCP server. Route daily chat, web research, and file discussions to Gemini Web while keeping each thread bound 1-to-1 with automatic local handoff." data-id="Plugin dan server MCP stdio clean-room Pure Rust (std-only, tanpa crate eksternal). Arahkan obrolan harian, riset web, dan diskusi file ke Gemini Web sambil menjaga setiap thread terikat 1-ke-1 dengan handoff lokal otomatis.">Clean-room Pure Rust (std-only, zero external crates) plugin and stdio MCP server. Route daily chat, web research, and file discussions to Gemini Web while keeping each thread bound 1-to-1 with automatic local handoff.</p>
 
       <div class="cta-row">
         <a id="zragy-dl-btn" class="btn btn-primary" href="https://github.com/zamallrock/zragy/releases/tag/v1.3.8-zr" target="_blank" rel="noopener" data-en="Download v1.3.8-zr (Desktop)" data-id="Unduh v1.3.8-zr (Desktop)">Download v1.3.8-zr (Desktop)</a>
+        <a class="btn btn-secondary" href="https://glama.ai/mcp/servers/zamallrock/zragy" target="_blank" rel="noopener" data-en="Inspect on Glama MCP (100%)" data-id="Lihat di Glama MCP (100%)">Inspect on Glama MCP (100%)</a>
         <a class="btn btn-secondary" href="https://zamallrock.github.io/antigravity-android-zr/" target="_blank" rel="noopener" data-en="Antigravity ZR (Android)" data-id="Antigravity ZR (Android)">Antigravity ZR (Android)</a>
-        <a class="btn btn-secondary" href="https://github.com/zamallrock/zragy" target="_blank" rel="noopener" data-en="View on GitHub" data-id="Lihat di GitHub">View on GitHub</a>
       </div>
 
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-val emerald">0 Tokens</div>
-          <div class="stat-lbl" data-en="Direct Gemini Web turns via PreInvocation hook" data-id="Chat biasa Gemini Web via hook PreInvocation">Direct Gemini Web turns via PreInvocation hook</div>
+      <div class="spec-strip">
+        <div class="spec-item">
+          <div class="spec-val highlight">0 Local Tokens</div>
+          <div class="spec-lbl" data-en="Direct Gemini Web turns via PreInvocation hook" data-id="Chat biasa Gemini Web via hook PreInvocation">Direct Gemini Web turns via PreInvocation hook</div>
         </div>
-        <div class="stat-card">
-          <div class="stat-val cyan">1-to-1 Sync</div>
-          <div class="stat-lbl" data-en="Bound c_xxx thread + Auto-Handoff" data-id="Thread c_xxx terikat + Auto-Handoff">Bound c_xxx thread + Auto-Handoff</div>
+        <div class="spec-item">
+          <div class="spec-val">1-to-1 Sync</div>
+          <div class="spec-lbl" data-en="Bound c_xxx thread + 2-way Auto-Handoff" data-id="Thread c_xxx terikat + Auto-Handoff 2 arah">Bound c_xxx thread + 2-way Auto-Handoff</div>
         </div>
-        <div class="stat-card">
-          <div class="stat-val violet">0 Crates</div>
-          <div class="stat-lbl" data-en="Clean-room Pure Rust (std-only)" data-id="Clean-room Pure Rust (std-only)">Clean-room Pure Rust (std-only)</div>
+        <div class="spec-item">
+          <div class="spec-val">0 Crates</div>
+          <div class="spec-lbl" data-en="Pure Rust std-only (3 native binaries)" data-id="Pure Rust std-only (3 biner native)">Pure Rust std-only (3 native binaries)</div>
         </div>
-        <div class="stat-card">
-          <div class="stat-val amber">Desktop + ZR</div>
-          <div class="stat-lbl" data-en="Windows, macOS, Linux, Android ARM64" data-id="Windows, macOS, Linux, Android ARM64">Windows, macOS, Linux, Android ARM64</div>
+        <div class="spec-item">
+          <div class="spec-val">Glama 100%</div>
+          <div class="spec-lbl" data-en="TDQS A (4.0/5.0) across 9 MCP tools" data-id="TDQS A (4.0/5.0) pada 9 tool MCP">TDQS A (4.0/5.0) across 9 MCP tools</div>
         </div>
       </div>
     </section>
 
     <section id="why">
-      <h2 class="section-title" data-en="Why ZRagy?" data-id="Mengapa ZRagy?">Why ZRagy?</h2>
-      <p class="section-sub" data-en="Built around one core job: keeping Gemini Web and Antigravity connected without burning local coding tokens." data-id="Dirancang untuk satu tujuan utama: menjaga Gemini Web dan Antigravity tetap terhubung tanpa menguras token coding lokal.">Built around one core job: keeping Gemini Web and Antigravity connected without burning local coding tokens.</p>
-
-      <div class="features-grid">
-        <article class="card">
-          <h3 data-en="Separate Gemini Web Quota (0 Tokens)" data-id="Kuota Gemini Web Terpisah (0 Token)">Separate Gemini Web Quota (0 Tokens)</h3>
-          <p data-en="Daily chat, Q&amp;A, web grounding, and file discussions are intercepted in zragy-hook (/agent with /app fallback) before Antigravity calls its local LLM, keeping local tokens for coding, builds, and tests." data-id="Chat harian, tanya jawab, pencarian web, dan diskusi file dicegat di zragy-hook (/agent dengan fallback /app) sebelum LLM lokal Antigravity dipanggil, menjaga token lokal tetap utuh untuk coding, build, dan tes.">Daily chat, Q&amp;A, web grounding, and file discussions are intercepted in zragy-hook (/agent with /app fallback) before Antigravity calls its local LLM, keeping local tokens for coding, builds, and tests.</p>
-        </article>
-        <article class="card">
-          <h3 data-en="1-to-1 Bound &amp; 2-Way Synced + Auto-Handoff" data-id="Terikat 1-ke-1 &amp; Sinkron 2 Arah + Auto-Handoff">1-to-1 Bound &amp; 2-Way Synced + Auto-Handoff</h3>
-          <p data-en="Each Antigravity chat binds to one Gemini Web thread (c_xxx) with watermarked delta sync. Local tasks (@local, file paths, git, cargo) hand off automatically without toggling /zragy-off." data-id="Setiap chat Antigravity diikat ke satu thread Gemini Web (c_xxx) dengan sinkronisasi delta. Tugas lokal (@local, path file, git, cargo) otomatis beralih tanpa mematikan /zragy-off.">Each Antigravity chat binds to one Gemini Web thread (c_xxx) with watermarked delta sync. Local tasks (@local, file paths, git, cargo) hand off automatically without toggling /zragy-off.</p>
-        </article>
-        <article class="card">
-          <h3 data-en="Dynamic Account Models &amp; 429 Failover" data-id="Model Dinamis Akun &amp; Failover 429">Dynamic Account Models &amp; 429 Failover</h3>
-          <p data-en="Syncs /zragy-&lt;model&gt; slash commands dynamically from your active Google account, supports uploads up to 25 MB, and switches automatically across accounts on HTTP 429." data-id="Menyinkronkan perintah /zragy-&lt;model&gt; secara dinamis dari akun Google aktif, mendukung upload file hingga 25 MB, dan berpindah akun otomatis saat HTTP 429.">Syncs /zragy-&lt;model&gt; slash commands dynamically from your active Google account, supports uploads up to 25 MB, and switches automatically across accounts on HTTP 429.</p>
-        </article>
-        <article class="card">
-          <h3 data-en="Clean-Room Pure Rust (std-only)" data-id="Clean-Room Pure Rust (std-only)">Clean-Room Pure Rust (std-only)</h3>
-          <p data-en="Three small stripped native binaries (zragy, zragy-hook, zragy-mcp) built strictly with Rust std. No Python, Node.js, Playwright, or proxy server required." data-id="Tiga biner native kecil hasil strip (zragy, zragy-hook, zragy-mcp) murni dengan Rust std. Tanpa Python, Node.js, Playwright, atau server proxy.">Three small stripped native binaries (zragy, zragy-hook, zragy-mcp) built strictly with Rust std. No Python, Node.js, Playwright, or proxy server required.</p>
-        </article>
+      <div class="section-head">
+        <h2 class="section-title" data-en="Why ZRagy?" data-id="Mengapa ZRagy?">Why ZRagy?</h2>
+        <p class="section-sub" data-en="Gemini Web and Antigravity use separate quota pools. ZRagy bridges both so everyday chat never drains your local coding quota." data-id="Gemini Web dan Antigravity memakai pool kuota terpisah. ZRagy menjembatani keduanya agar obrolan harian tidak menguras kuota coding lokal.">Gemini Web and Antigravity use separate quota pools. ZRagy bridges both so everyday chat never drains your local coding quota.</p>
       </div>
 
-      <details class="proof-box">
-        <summary data-en="Proof from Antigravity engine log (0 Antigravity tokens on direct ZRagy turns)" data-id="Bukti log engine Antigravity (0 token Antigravity pada chat biasa ZRagy)">Proof from Antigravity engine log (0 Antigravity tokens on direct ZRagy turns)</summary>
-        <div class="proof-body">
-          <img src="images/zero-token-proof.png" alt="Sanitized Antigravity transcript.jsonl proof showing 0 Antigravity tokens on direct ZRagy turns vs Local Auto-Handoff">
-          <ul>
-            <li data-en="<strong>Direct ZRagy turns (0 tokens):</strong> zragy-hook runs on PreInvocation, sends the prompt straight to Gemini Web, injects the reply via metadata.user_markdown, and returns terminationBehavior: &quot;terminate&quot; before Antigravity invokes its LLM (model: null, no PLANNER_RESPONSE)." data-id="<strong>Chat biasa ZRagy (0 token):</strong> zragy-hook berjalan di fase PreInvocation, mengirim pesan ke Gemini Web, menyuntikkan balasan via metadata.user_markdown, lalu mengembalikan terminationBehavior: &quot;terminate&quot; sebelum LLM Antigravity dipanggil (model: null, tanpa PLANNER_RESPONSE)."><strong>Direct ZRagy turns (0 tokens):</strong> zragy-hook runs on PreInvocation, sends the prompt straight to Gemini Web, injects the reply via metadata.user_markdown, and returns terminationBehavior: "terminate" before Antigravity invokes its LLM (model: null, no PLANNER_RESPONSE).</li>
-            <li data-en="<strong>When local tokens are used:</strong> Only on @local / Auto-Handoff turns (file edits, git, terminal) where terminate is false, or /zragy-veo (lightweight flash_lite MCP bridge). The next normal turn returns straight back to 0 tokens." data-id="<strong>Kapan token lokal tetap terpakai:</strong> Hanya saat @local / Auto-Handoff (edit file, git, terminal) ketika terminate bernilai false, atau /zragy-veo (jembatan ringan flash_lite MCP). Chat biasa berikutnya langsung kembali ke 0 token."><strong>When local tokens are used:</strong> Only on @local / Auto-Handoff turns (file edits, git, terminal) where terminate is false, or /zragy-veo (lightweight flash_lite MCP bridge). The next normal turn returns straight back to 0 tokens.</li>
-          </ul>
-        </div>
-      </details>
+      <article class="lead-feature">
+        <h3 data-en="Separate Gemini Web Quota (0 Antigravity Tokens on Direct Turns)" data-id="Kuota Gemini Web Terpisah (0 Token Antigravity untuk Chat Biasa)">Separate Gemini Web Quota (0 Antigravity Tokens on Direct Turns)</h3>
+        <p data-en="Daily chat, Q&amp;A, web grounding, and document discussions are handled directly in <code>zragy-hook</code> (<code>/agent</code> with <code>/app</code> fallback) before Antigravity invokes its local LLM. Your local quota stays reserved for file edits, builds, and tests, and ZRagy keeps answering even when local quota runs out." data-id="Chat harian, tanya jawab, pencarian web, dan diskusi dokumen ditangani langsung di <code>zragy-hook</code> (<code>/agent</code> dengan fallback <code>/app</code>) sebelum LLM lokal Antigravity dipanggil. Kuota lokal tetap utuh untuk edit file, build, dan tes, dan ZRagy tetap jalan meski kuota lokal habis.">Daily chat, Q&amp;A, web grounding, and document discussions are handled directly in <code>zragy-hook</code> (<code>/agent</code> with <code>/app</code> fallback) before Antigravity invokes its local LLM. Your local quota stays reserved for file edits, builds, and tests, and ZRagy keeps answering even when local quota runs out.</p>
+
+        <details class="proof-box">
+          <summary data-en="Proof from Antigravity engine log (0 Antigravity tokens on direct ZRagy turns)" data-id="Bukti log engine Antigravity (0 token Antigravity pada chat biasa ZRagy)">Proof from Antigravity engine log (0 Antigravity tokens on direct ZRagy turns)</summary>
+          <div class="proof-body">
+            <img src="images/zero-token-proof.png" alt="Sanitized Antigravity transcript.jsonl proof showing 0 Antigravity tokens on direct ZRagy turns versus Local Auto-Handoff" width="1200" height="994" loading="lazy">
+            <ul>
+              <li data-en="<strong>Direct ZRagy turns (0 tokens):</strong> <code>zragy-hook</code> runs on <code>PreInvocation</code>, sends the prompt straight to Gemini Web, injects the reply via <code>metadata.user_markdown</code>, and returns <code>terminationBehavior: &quot;terminate&quot;</code> before Antigravity invokes its LLM (<code>model: null</code>, no <code>PLANNER_RESPONSE</code>)." data-id="<strong>Chat biasa ZRagy (0 token):</strong> <code>zragy-hook</code> berjalan di fase <code>PreInvocation</code>, mengirim pesan ke Gemini Web, menyuntikkan balasan via <code>metadata.user_markdown</code>, lalu mengembalikan <code>terminationBehavior: &quot;terminate&quot;</code> sebelum LLM Antigravity dipanggil (<code>model: null</code>, tanpa <code>PLANNER_RESPONSE</code>)."><strong>Direct ZRagy turns (0 tokens):</strong> <code>zragy-hook</code> runs on <code>PreInvocation</code>, sends the prompt straight to Gemini Web, injects the reply via <code>metadata.user_markdown</code>, and returns <code>terminationBehavior: "terminate"</code> before Antigravity invokes its LLM (<code>model: null</code>, no <code>PLANNER_RESPONSE</code>).</li>
+              <li data-en="<strong>When local tokens are used:</strong> Only on <code>@local</code> / Auto-Handoff turns (file edits, git, terminal) where <code>terminate</code> is <code>false</code>, or <code>/zragy-veo</code> (lightweight <code>flash_lite</code> MCP bridge). The next normal turn returns straight back to 0 tokens." data-id="<strong>Kapan token lokal terpakai:</strong> Hanya saat <code>@local</code> / Auto-Handoff (edit file, git, terminal) ketika <code>terminate</code> bernilai <code>false</code>, atau <code>/zragy-veo</code> (jembatan ringan <code>flash_lite</code> MCP). Chat biasa berikutnya langsung kembali ke 0 token."><strong>When local tokens are used:</strong> Only on <code>@local</code> / Auto-Handoff turns (file edits, git, terminal) where <code>terminate</code> is <code>false</code>, or <code>/zragy-veo</code> (lightweight <code>flash_lite</code> MCP bridge). The next normal turn returns straight back to 0 tokens.</li>
+            </ul>
+          </div>
+        </details>
+      </article>
+
+      <div class="pillars-grid">
+        <article class="pillar">
+          <h3 data-en="1-to-1 Bound &amp; Auto-Handoff" data-id="Terikat 1-ke-1 &amp; Auto-Handoff">1-to-1 Bound &amp; Auto-Handoff</h3>
+          <p data-en="Each Antigravity chat binds to one Gemini Web thread (<code>c_xxx</code>) with watermarked delta sync. Coding tasks (<code>@local</code>, file paths, <code>git</code>, <code>cargo</code>) hand off automatically without toggling <code>/zragy-off</code>." data-id="Setiap chat Antigravity diikat ke satu thread Gemini Web (<code>c_xxx</code>) dengan sinkronisasi delta. Tugas coding (<code>@local</code>, path file, <code>git</code>, <code>cargo</code>) otomatis beralih tanpa mematikan <code>/zragy-off</code>.">Each Antigravity chat binds to one Gemini Web thread (<code>c_xxx</code>) with watermarked delta sync. Coding tasks (<code>@local</code>, file paths, <code>git</code>, <code>cargo</code>) hand off automatically without toggling <code>/zragy-off</code>.</p>
+        </article>
+        <article class="pillar">
+          <h3 data-en="Dynamic Account Models &amp; 429 Failover" data-id="Model Dinamis Akun &amp; Failover 429">Dynamic Account Models &amp; 429 Failover</h3>
+          <p data-en="Syncs <code>/zragy-&lt;model&gt;</code> commands from your active Google account (Free, Pro, or Ultra), supports multimodal uploads up to 25 MB, and switches across accounts automatically on HTTP 429." data-id="Menyinkronkan perintah <code>/zragy-&lt;model&gt;</code> dari akun Google aktif (Free, Pro, atau Ultra), mendukung upload multimodal hingga 25 MB, dan berpindah akun otomatis saat HTTP 429.">Syncs <code>/zragy-&lt;model&gt;</code> commands from your active Google account (Free, Pro, or Ultra), supports multimodal uploads up to 25 MB, and switches across accounts automatically on HTTP 429.</p>
+        </article>
+        <article class="pillar">
+          <h3 data-en="Pure Rust &amp; Standalone MCP Server" data-id="Pure Rust &amp; Server MCP Mandiri">Pure Rust &amp; Standalone MCP Server</h3>
+          <p data-en="Three stripped binaries (<code>zragy</code>, <code>zragy-hook</code>, <code>zragy-mcp</code>) with zero external crates. Also works as a standalone stdio MCP server with 9 A-rated tools (Glama TDQS 4.0/5.0)." data-id="Tiga biner hasil strip (<code>zragy</code>, <code>zragy-hook</code>, <code>zragy-mcp</code>) tanpa crate eksternal. Bisa juga dipakai mandiri sebagai server MCP stdio dengan 9 tool berperingkat A (Glama TDQS 4.0/5.0).">Three stripped binaries (<code>zragy</code>, <code>zragy-hook</code>, <code>zragy-mcp</code>) with zero external crates. Also works as a standalone stdio MCP server with 9 A-rated tools (Glama TDQS 4.0/5.0).</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="workflow">
+      <div class="section-head">
+        <h2 class="section-title" data-en="How Chat &amp; Auto-Handoff Work" data-id="Cara Kerja Chat &amp; Auto-Handoff">How Chat &amp; Auto-Handoff Work</h2>
+        <p class="section-sub" data-en="Turn ZRagy on once per chat with /zragy or /zragy-&lt;model&gt;. Normal chat stays on Gemini Web; local coding tasks run on Antigravity Local automatically." data-id="Aktifkan ZRagy sekali per chat dengan /zragy atau /zragy-&lt;model&gt;. Chat biasa berjalan di Gemini Web; tugas coding lokal otomatis ditangani Antigravity Lokal.">Turn ZRagy on once per chat with /zragy or /zragy-&lt;model&gt;. Normal chat stays on Gemini Web; local coding tasks run on Antigravity Local automatically.</p>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="Chat workflow preview">
+        <button id="wf-tab-desktop" class="tab-btn" type="button" role="tab" aria-selected="true" aria-controls="wf-panel-desktop" tabindex="0" data-en="Desktop Chat" data-id="Chat Desktop">Desktop Chat</button>
+        <button id="wf-tab-android" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="wf-panel-android" tabindex="-1" data-en="Android Chat" data-id="Chat Android">Android Chat</button>
+      </div>
+
+      <div id="wf-panel-desktop" class="tab-panel" role="tabpanel" aria-labelledby="wf-tab-desktop">
+        <figure class="shot-frame">
+          <img src="images/chat-handoff-desktop.png" alt="ZRagy Desktop Chat showing direct Gemini Web reply at 0 tokens versus automatic local handoff" width="1312" height="508" loading="lazy">
+          <figcaption class="shot-caption" data-en="Antigravity Desktop: normal questions finish directly on Gemini Web (0 local tokens), while file edits or terminal commands hand off automatically." data-id="Antigravity Desktop: pertanyaan biasa selesai langsung di Gemini Web (0 token lokal), sedangkan edit file atau perintah terminal beralih otomatis.">Antigravity Desktop: normal questions finish directly on Gemini Web (0 local tokens), while file edits or terminal commands hand off automatically.</figcaption>
+        </figure>
+      </div>
+
+      <div id="wf-panel-android" class="tab-panel" role="tabpanel" aria-labelledby="wf-tab-android" hidden>
+        <figure class="shot-frame android-shot">
+          <img src="images/chat-handoff-android.png" alt="ZRagy Android Chat showing direct Gemini Web reply versus automatic local handoff on Antigravity ZR" width="760" height="760" loading="lazy">
+          <figcaption class="shot-caption" data-en="Antigravity ZR (Android): same 1-to-1 thread binding and Auto-Handoff running natively on ARM64." data-id="Antigravity ZR (Android): ikatan thread 1-ke-1 dan Auto-Handoff yang sama berjalan native di ARM64.">Antigravity ZR (Android): same 1-to-1 thread binding and Auto-Handoff running natively on ARM64.</figcaption>
+        </figure>
+      </div>
+
+      <div class="table-wrap indicator-wrap" tabindex="0" aria-label="Chat reply indicator table">
+        <table class="indicator-table">
+          <thead>
+            <tr>
+              <th data-en="Chat Reply Indicator" data-id="Indikator Balasan Chat">Chat Reply Indicator</th>
+              <th data-en="Executor" data-id="Eksekutor">Executor</th>
+              <th data-en="Quota Used" data-id="Kuota Dipakai">Quota Used</th>
+              <th data-en="Relay State After" data-id="Status Relay Setelahnya">Relay State After</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td data-label="Indicator" data-label-en="Indicator" data-label-id="Indikator"><code>&gt; [ZRagy | model | /agent | 0 Antigravity tokens]</code></td>
+              <td data-label="Executor" data-label-en="Executor" data-label-id="Eksekutor"><strong>Gemini Web</strong></td>
+              <td data-label="Quota" data-label-en="Quota" data-label-id="Kuota" data-en="Gemini Web quota (0 Antigravity tokens)" data-id="Kuota Gemini Web (0 token Antigravity)">Gemini Web quota (0 Antigravity tokens)</td>
+              <td data-label="State After" data-label-en="State After" data-label-id="Status" data-en="Stays ON" data-id="Tetap ON">Stays ON</td>
+            </tr>
+            <tr>
+              <td data-label="Indicator" data-label-en="Indicator" data-label-id="Indikator"><code>&gt; [ZRagy | banana | mcp]</code> / <code>veo | mcp</code></td>
+              <td data-label="Executor" data-label-en="Executor" data-label-id="Eksekutor"><strong>Gemini Web (MCP)</strong></td>
+              <td data-label="Quota" data-label-en="Quota" data-label-id="Kuota" data-en="Gemini Web media quota + lightweight flash_lite bridge" data-id="Kuota media Gemini Web + jembatan ringan flash_lite">Gemini Web media quota + lightweight flash_lite bridge</td>
+              <td data-label="State After" data-label-en="State After" data-label-id="Status" data-en="Stays ON" data-id="Tetap ON">Stays ON</td>
+            </tr>
+            <tr>
+              <td data-label="Indicator" data-label-en="Indicator" data-label-id="Indikator" data-en="No footer + local tools (<code>@local</code> / file paths / Auto-Handoff)" data-id="Tanpa footer + tool lokal (<code>@local</code> / path file / Auto-Handoff)">No footer + local tools (<code>@local</code> / file paths / Auto-Handoff)</td>
+              <td data-label="Executor" data-label-en="Executor" data-label-id="Eksekutor"><strong>Antigravity Local</strong></td>
+              <td data-label="Quota" data-label-en="Quota" data-label-id="Kuota" data-en="Antigravity quota" data-id="Kuota Antigravity">Antigravity quota</td>
+              <td data-label="State After" data-label-en="State After" data-label-id="Status" data-en="Stays ON (next normal chat returns to Gemini Web)" data-id="Tetap ON (chat biasa berikutnya kembali ke Gemini Web)">Stays ON (next normal chat returns to Gemini Web)</td>
+            </tr>
+            <tr>
+              <td data-label="Indicator" data-label-en="Indicator" data-label-id="Indikator" data-en="No footer after <code>/zragy-off</code>" data-id="Tanpa footer setelah <code>/zragy-off</code>">No footer after <code>/zragy-off</code></td>
+              <td data-label="Executor" data-label-en="Executor" data-label-id="Eksekutor"><strong>Antigravity Local</strong></td>
+              <td data-label="Quota" data-label-en="Quota" data-label-id="Kuota" data-en="Antigravity quota" data-id="Kuota Antigravity">Antigravity quota</td>
+              <td data-label="State After" data-label-en="State After" data-label-id="Status" data-en="OFF (stays local until /zragy is turned on)" data-id="OFF (tetap lokal sampai /zragy diaktifkan lagi)">OFF (stays local until /zragy is turned on)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <section id="install">
-      <h2 class="section-title" data-en="Install &amp; Login" data-id="Instalasi &amp; Login">Install &amp; Login</h2>
-      <p class="section-sub" data-en="Choose your platform. Always run setup first on Windows before login." data-id="Pilih platform kamu. Di Windows, jalankan setup terlebih dahulu sebelum login.">Choose your platform. Always run setup first on Windows before login.</p>
-
-      <div class="tabs" role="tablist">
-        <button class="tab-btn active" type="button" role="tab" data-tab="desktop">Antigravity Desktop</button>
-        <button class="tab-btn" type="button" role="tab" data-tab="android">Antigravity ZR (Android)</button>
+      <div class="section-head">
+        <h2 class="section-title" data-en="Install &amp; Setup" data-id="Instalasi &amp; Setup">Install &amp; Setup</h2>
+        <p class="section-sub" data-en="Pick your environment: Antigravity Desktop, Antigravity ZR (Android), or any standalone stdio MCP client." data-id="Pilih lingkungan kamu: Antigravity Desktop, Antigravity ZR (Android), atau klien MCP stdio mandiri.">Pick your environment: Antigravity Desktop, Antigravity ZR (Android), or any standalone stdio MCP client.</p>
       </div>
 
-      <div id="tab-desktop" class="tab-panel active" role="tabpanel">
+      <div class="tabs" role="tablist" aria-label="Installation platform">
+        <button id="inst-tab-desktop" class="tab-btn" type="button" role="tab" aria-selected="true" aria-controls="inst-panel-desktop" tabindex="0">Antigravity Desktop</button>
+        <button id="inst-tab-android" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="inst-panel-android" tabindex="-1">Antigravity ZR (Android)</button>
+        <button id="inst-tab-mcp" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="inst-panel-mcp" tabindex="-1">Standalone MCP</button>
+      </div>
+
+      <div id="inst-panel-desktop" class="tab-panel" role="tabpanel" aria-labelledby="inst-tab-desktop">
         <div class="cmd-box">
-          <pre id="install-cmd">agy plugin install https://github.com/zamallrock/zragy</pre>
+          <pre>agy plugin install https://github.com/zamallrock/zragy</pre>
           <button class="copy-btn" type="button" data-copy="agy plugin install https://github.com/zamallrock/zragy" data-en="Copy" data-id="Salin">Copy</button>
         </div>
         <ol class="step-list">
-          <li data-en="<strong>1. /zragy-setup</strong> (Windows only): download native <code>zragy-windows-x86_64.zip</code> and configure direct <code>.exe</code> hooks/MCP, then restart Desktop. macOS and Linux auto-bootstrap via <code>scripts/zragy-run.sh</code>." data-id="<strong>1. /zragy-setup</strong> (khusus Windows): unduh <code>zragy-windows-x86_64.zip</code> native dan atur hook/MCP <code>.exe</code> langsung, lalu restart Desktop. macOS dan Linux bootstrap otomatis lewat <code>scripts/zragy-run.sh</code>."><strong>1. /zragy-setup</strong> (Windows only): download native <code>zragy-windows-x86_64.zip</code> and configure direct <code>.exe</code> hooks/MCP, then restart Desktop. macOS and Linux auto-bootstrap via <code>scripts/zragy-run.sh</code>.</li>
-          <li data-en="<strong>2. /zragy-login</strong>: sign in via an isolated per-account browser profile (loopback CDP, with <code>cookies.txt</code> fallback). Repeat to add backup accounts for 429 failover." data-id="<strong>2. /zragy-login</strong>: masuk lewat profil browser terisolasi per akun (loopback CDP, dengan fallback <code>cookies.txt</code>). Ulangi untuk menambah akun cadangan failover 429."><strong>2. /zragy-login</strong>: sign in via an isolated per-account browser profile (loopback CDP, with <code>cookies.txt</code> fallback). Repeat to add backup accounts for 429 failover.</li>
-          <li data-en="<strong>3. /zragy</strong> or <code>/zragy-&lt;model&gt;</code>: turn relay on once per chat (e.g. <code>/zragy-neon</code>). Daily chat runs at 0 Antigravity tokens." data-id="<strong>3. /zragy</strong> atau <code>/zragy-&lt;model&gt;</code>: aktifkan relay sekali per chat (misal <code>/zragy-neon</code>). Obrolan harian berjalan di 0 token Antigravity."><strong>3. /zragy</strong> or <code>/zragy-&lt;model&gt;</code>: turn relay on once per chat (e.g. <code>/zragy-neon</code>). Daily chat runs at 0 Antigravity tokens.</li>
+          <li data-en="<strong>/zragy-setup</strong> (Windows only): download native <code>zragy-windows-x86_64.zip</code> and configure direct <code>.exe</code> hooks and MCP, then restart Desktop. macOS and Linux auto-bootstrap via <code>scripts/zragy-run.sh</code>." data-id="<strong>/zragy-setup</strong> (khusus Windows): unduh <code>zragy-windows-x86_64.zip</code> native dan atur hook/MCP <code>.exe</code> langsung, lalu restart Desktop. macOS dan Linux bootstrap otomatis lewat <code>scripts/zragy-run.sh</code>."><strong>/zragy-setup</strong> (Windows only): download native <code>zragy-windows-x86_64.zip</code> and configure direct <code>.exe</code> hooks and MCP, then restart Desktop. macOS and Linux auto-bootstrap via <code>scripts/zragy-run.sh</code>.</li>
+          <li data-en="<strong>/zragy-login</strong>: sign in via an isolated per-account browser profile (loopback CDP, with <code>cookies.txt</code> fallback). Repeat to add backup accounts for HTTP 429 failover." data-id="<strong>/zragy-login</strong>: masuk lewat profil browser terisolasi per akun (loopback CDP, dengan fallback <code>cookies.txt</code>). Ulangi untuk menambah akun cadangan failover HTTP 429."><strong>/zragy-login</strong>: sign in via an isolated per-account browser profile (loopback CDP, with <code>cookies.txt</code> fallback). Repeat to add backup accounts for HTTP 429 failover.</li>
+          <li data-en="<strong>/zragy</strong> or <code>/zragy-&lt;model&gt;</code>: turn relay on once per chat (for example <code>/zragy-neon</code>). Daily chat runs at 0 Antigravity tokens." data-id="<strong>/zragy</strong> atau <code>/zragy-&lt;model&gt;</code>: aktifkan relay sekali per chat (misalnya <code>/zragy-neon</code>). Obrolan harian berjalan di 0 token Antigravity."><strong>/zragy</strong> or <code>/zragy-&lt;model&gt;</code>: turn relay on once per chat (for example <code>/zragy-neon</code>). Daily chat runs at 0 Antigravity tokens.</li>
         </ol>
       </div>
 
-      <div id="tab-android" class="tab-panel" role="tabpanel">
+      <div id="inst-panel-android" class="tab-panel" role="tabpanel" aria-labelledby="inst-tab-android" hidden>
         <ol class="step-list">
-          <li data-en="<strong>1. Install from Marketplace:</strong> Open <strong>Plugins &gt; Marketplace &gt; Built for Antigravity ZR</strong> and tap <strong>Add</strong> on <strong>ZRagy</strong> (precompiled ARM64, no root, zero extra downloads)." data-id="<strong>1. Instal dari Marketplace:</strong> Buka <strong>Plugins &gt; Marketplace &gt; Built for Antigravity ZR</strong>, lalu ketuk <strong>Add</strong> pada <strong>ZRagy</strong> (ARM64 siap pakai, tanpa root, tanpa unduhan tambahan)."><strong>1. Install from Marketplace:</strong> Open <strong>Plugins &gt; Marketplace &gt; Built for Antigravity ZR</strong> and tap <strong>Add</strong> on <strong>ZRagy</strong> (precompiled ARM64, no root, zero extra downloads).</li>
-          <li data-en="<strong>2. Sign in via WebView:</strong> Open <strong>Settings &gt; Application ZR &gt; ZRagy (Gemini Web)</strong> and tap <strong>+ Add Gemini Web Account</strong> (0600 local storage and dynamic model sync; <code>cookies.txt</code> import available as fallback)." data-id="<strong>2. Login lewat WebView:</strong> Buka <strong>Settings &gt; Application ZR &gt; ZRagy (Gemini Web)</strong>, lalu ketuk <strong>+ Add Gemini Web Account</strong> (izin file 0600 dan sinkron model otomatis; impor <code>cookies.txt</code> tersedia sebagai fallback)."><strong>2. Sign in via WebView:</strong> Open <strong>Settings &gt; Application ZR &gt; ZRagy (Gemini Web)</strong> and tap <strong>+ Add Gemini Web Account</strong> (0600 local storage and dynamic model sync; <code>cookies.txt</code> import available as fallback).</li>
-          <li data-en="<strong>3. Switch &amp; auto-failover:</strong> Tap any connected account to switch instantly (green dot = active, automatic HTTP 429 failover). Optional: enable <strong>Auto-enable on new chats</strong>." data-id="<strong>3. Ganti akun &amp; failover otomatis:</strong> Ketuk baris akun untuk berpindah instan (titik hijau = aktif, failover HTTP 429 otomatis). Opsional: aktifkan <strong>Auto-enable on new chats</strong>."><strong>3. Switch &amp; auto-failover:</strong> Tap any connected account to switch instantly (green dot = active, automatic HTTP 429 failover). Optional: enable <strong>Auto-enable on new chats</strong>.</li>
+          <li data-en="<strong>Install from Marketplace:</strong> Open <strong>Plugins &gt; Marketplace &gt; Built for Antigravity ZR</strong> and tap <strong>Add</strong> on <strong>ZRagy</strong> (precompiled ARM64 from <a class='inline-link' href='https://github.com/zamallrock/antigravity-android-zr-plugins' target='_blank' rel='noopener'>antigravity-android-zr-plugins</a>, no root required)." data-id="<strong>Instal dari Marketplace:</strong> Buka <strong>Plugins &gt; Marketplace &gt; Built for Antigravity ZR</strong>, lalu ketuk <strong>Add</strong> pada <strong>ZRagy</strong> (ARM64 siap pakai dari <a class='inline-link' href='https://github.com/zamallrock/antigravity-android-zr-plugins' target='_blank' rel='noopener'>antigravity-android-zr-plugins</a>, tanpa root)."><strong>Install from Marketplace:</strong> Open <strong>Plugins &gt; Marketplace &gt; Built for Antigravity ZR</strong> and tap <strong>Add</strong> on <strong>ZRagy</strong> (precompiled ARM64 from <a class="inline-link" href="https://github.com/zamallrock/antigravity-android-zr-plugins" target="_blank" rel="noopener">antigravity-android-zr-plugins</a>, no root required).</li>
+          <li data-en="<strong>Sign in via WebView:</strong> Open <strong>Settings &gt; Application ZR &gt; ZRagy (Gemini Web)</strong> and tap <strong>+ Add Gemini Web Account</strong> (0600 local storage and dynamic model sync; <code>cookies.txt</code> import available as fallback)." data-id="<strong>Login lewat WebView:</strong> Buka <strong>Settings &gt; Application ZR &gt; ZRagy (Gemini Web)</strong>, lalu ketuk <strong>+ Add Gemini Web Account</strong> (izin file 0600 dan sinkron model otomatis; impor <code>cookies.txt</code> tersedia sebagai fallback)."><strong>Sign in via WebView:</strong> Open <strong>Settings &gt; Application ZR &gt; ZRagy (Gemini Web)</strong> and tap <strong>+ Add Gemini Web Account</strong> (0600 local storage and dynamic model sync; <code>cookies.txt</code> import available as fallback).</li>
+          <li data-en="<strong>Switch &amp; auto-failover:</strong> Tap any connected account row to switch instantly (automatic HTTP 429 failover). Optional: enable <strong>Auto-enable on new chats</strong>." data-id="<strong>Ganti akun &amp; failover otomatis:</strong> Ketuk baris akun untuk berpindah instan (failover HTTP 429 otomatis). Opsional: aktifkan <strong>Auto-enable on new chats</strong>."><strong>Switch &amp; auto-failover:</strong> Tap any connected account row to switch instantly (automatic HTTP 429 failover). Optional: enable <strong>Auto-enable on new chats</strong>.</li>
+        </ol>
+      </div>
+
+      <div id="inst-panel-mcp" class="tab-panel" role="tabpanel" aria-labelledby="inst-tab-mcp" hidden>
+        <div class="cmd-box">
+          <pre>{
+  "mcpServers": {
+    "zragy": {
+      "command": "/path/to/zragy-mcp",
+      "args": []
+    }
+  }
+}</pre>
+          <button class="copy-btn" type="button" data-copy='{
+  "mcpServers": {
+    "zragy": {
+      "command": "/path/to/zragy-mcp",
+      "args": []
+    }
+  }
+}' data-en="Copy JSON" data-id="Salin JSON">Copy JSON</button>
+        </div>
+        <ol class="step-list">
+          <li data-en="<strong>Works with any stdio MCP host:</strong> Connect <code>zragy-mcp</code> from Claude Desktop, Cursor, Windsurf, or custom hosts after signing in once locally with <code>zragy login</code> (or run the container from the root <code>Dockerfile</code>)." data-id="<strong>Kompatibel dengan klien MCP stdio:</strong> Hubungkan <code>zragy-mcp</code> dari Claude Desktop, Cursor, Windsurf, atau host lain setelah login sekali secara lokal dengan <code>zragy login</code> (atau jalankan kontainer dari <code>Dockerfile</code> di root repo)."><strong>Works with any stdio MCP host:</strong> Connect <code>zragy-mcp</code> from Claude Desktop, Cursor, Windsurf, or custom hosts after signing in once locally with <code>zragy login</code> (or run the container from the root <code>Dockerfile</code>).</li>
+          <li data-en="<strong>9 A-rated MCP tools:</strong> <code>zragy_relay_chat</code>, <code>zragy_history</code>, <code>zragy_model</code>, <code>zragy_account</code>, <code>zragy_status</code>, <code>zragy_task_start</code>, <code>zragy_task_status</code>, <code>zragy_generate_image</code>, and <code>zragy_generate_video</code>." data-id="<strong>9 tool MCP berperingkat A:</strong> <code>zragy_relay_chat</code>, <code>zragy_history</code>, <code>zragy_model</code>, <code>zragy_account</code>, <code>zragy_status</code>, <code>zragy_task_start</code>, <code>zragy_task_status</code>, <code>zragy_generate_image</code>, dan <code>zragy_generate_video</code>."><strong>9 A-rated MCP tools:</strong> <code>zragy_relay_chat</code>, <code>zragy_history</code>, <code>zragy_model</code>, <code>zragy_account</code>, <code>zragy_status</code>, <code>zragy_task_start</code>, <code>zragy_task_status</code>, <code>zragy_generate_image</code>, and <code>zragy_generate_video</code>.</li>
+          <li data-en="<strong>Verified on Glama:</strong> View full JSON schemas, annotations, and TDQS 4.0/5.0 inspection on <a class='inline-link' href='https://glama.ai/mcp/servers/zamallrock/zragy' target='_blank' rel='noopener'>glama.ai/mcp/servers/zamallrock/zragy</a>." data-id="<strong>Terverifikasi di Glama:</strong> Lihat skema JSON lengkap, anotasi, dan hasil inspeksi TDQS 4.0/5.0 di <a class='inline-link' href='https://glama.ai/mcp/servers/zamallrock/zragy' target='_blank' rel='noopener'>glama.ai/mcp/servers/zamallrock/zragy</a>."><strong>Verified on Glama:</strong> View full JSON schemas, annotations, and TDQS 4.0/5.0 inspection on <a class="inline-link" href="https://glama.ai/mcp/servers/zamallrock/zragy" target="_blank" rel="noopener">glama.ai/mcp/servers/zamallrock/zragy</a>.</li>
         </ol>
       </div>
     </section>
 
     <section id="commands">
-      <h2 class="section-title" data-en="Core Slash Commands" data-id="Perintah Slash Inti">Core Slash Commands</h2>
-      <p class="section-sub" data-en="All core commands follow the natural setup, login, and relay workflow." data-id="Seluruh perintah inti tersusun mengikuti alur setup, login, dan relay.">All core commands follow the natural setup, login, and relay workflow.</p>
+      <div class="section-head">
+        <h2 class="section-title" data-en="Core Slash Commands" data-id="Perintah Slash Inti">Core Slash Commands</h2>
+        <p class="section-sub" data-en="Ordered by the normal setup, login, relay, and diagnostics flow." data-id="Disusun mengikuti alur normal setup, login, relay, dan diagnostik.">Ordered by the normal setup, login, relay, and diagnostics flow.</p>
+      </div>
 
-      <div class="table-wrap">
-        <table>
+      <div class="table-wrap" tabindex="0" aria-label="Core slash commands table">
+        <table class="commands-table">
           <thead>
             <tr>
               <th data-en="Command" data-id="Perintah">Command</th>
@@ -933,7 +1263,7 @@
           <tbody>
             <tr>
               <td><code>/zragy-setup</code></td>
-              <td data-en="Desktop Windows only. Download zragy-windows-x86_64.zip and configure direct .exe hooks/MCP." data-id="Khusus Desktop Windows. Unduh zragy-windows-x86_64.zip dan atur hook/MCP .exe langsung.">Desktop Windows only. Download zragy-windows-x86_64.zip and configure direct .exe hooks/MCP.</td>
+              <td data-en="Desktop Windows only. Download zragy-windows-x86_64.zip and configure direct .exe hooks and MCP." data-id="Khusus Desktop Windows. Unduh zragy-windows-x86_64.zip dan atur hook/MCP .exe langsung.">Desktop Windows only. Download zragy-windows-x86_64.zip and configure direct .exe hooks and MCP.</td>
             </tr>
             <tr>
               <td><code>/zragy-login</code></td>
@@ -975,7 +1305,7 @@
         </table>
       </div>
 
-      <p class="optional-note" data-en="Optional extras (only active when called explicitly): <code>/zragy-banana</code> (Nano Banana 3 image preview), <code>/zragy-veo</code> (Google Veo 720p MP4), and <code>/zragy save</code> (export cached previews to Pictures/ZRagy or Movies/ZRagy)." data-id="Fitur tambahan opsional (hanya aktif saat dipanggil langsung): <code>/zragy-banana</code> (preview gambar Nano Banana 3), <code>/zragy-veo</code> (video MP4 720p Google Veo), dan <code>/zragy save</code> (simpan preview cache ke Pictures/ZRagy atau Movies/ZRagy).">Optional extras (only active when called explicitly): <code>/zragy-banana</code> (Nano Banana 3 image preview), <code>/zragy-veo</code> (Google Veo 720p MP4), and <code>/zragy save</code> (export cached previews to Pictures/ZRagy or Movies/ZRagy).</p>
+      <p class="optional-note" data-en="Optional media commands (active only when called): <code>/zragy-banana</code> (Nano Banana 3 image preview), <code>/zragy-veo</code> (Google Veo 720p MP4), and <code>/zragy save</code> (export cached previews to Pictures/ZRagy or Movies/ZRagy)." data-id="Perintah media opsional (hanya aktif saat dipanggil): <code>/zragy-banana</code> (preview gambar Nano Banana 3), <code>/zragy-veo</code> (video MP4 720p Google Veo), dan <code>/zragy save</code> (simpan preview cache ke Pictures/ZRagy atau Movies/ZRagy).">Optional media commands (active only when called): <code>/zragy-banana</code> (Nano Banana 3 image preview), <code>/zragy-veo</code> (Google Veo 720p MP4), and <code>/zragy save</code> (export cached previews to Pictures/ZRagy or Movies/ZRagy).</p>
     </section>
   </main>
 
@@ -983,12 +1313,13 @@
     <div class="container">
       <div class="footer-inner">
         <span class="footer-brand">
-          <img src="images/zr-signature-logo.svg" alt="ZR Signature">
-          <span>ZRagy v1.3.8-zr &middot; Apache License 2.0</span>
+          <img src="images/zr-signature-logo.svg" alt="ZR Signature" width="18" height="18">
+          <span id="zragy-footer-brand">ZRagy v1.3.8-zr &middot; Apache License 2.0</span>
         </span>
         <div class="footer-links">
           <a href="https://github.com/zamallrock/zragy" target="_blank" rel="noopener">zamallrock/zragy</a>
           <a id="zragy-footer-rel" href="https://github.com/zamallrock/zragy/releases/tag/v1.3.8-zr" target="_blank" rel="noopener">Release v1.3.8-zr</a>
+          <a href="https://glama.ai/mcp/servers/zamallrock/zragy" target="_blank" rel="noopener">Glama MCP (100%)</a>
           <a href="https://zamallrock.github.io/antigravity-android-zr/" target="_blank" rel="noopener">Antigravity ZR</a>
           <a href="https://github.com/zamallrock/antigravity-android-zr-plugins" target="_blank" rel="noopener">antigravity-android-zr-plugins</a>
         </div>
@@ -1006,13 +1337,22 @@
   <script>
     (function () {
       var langBtns = document.querySelectorAll('.lang-btn');
+      var liveStatus = document.getElementById('live-status');
       var liveRel = null;
+
+      function announce(msg) {
+        if (!liveStatus) return;
+        liveStatus.textContent = '';
+        setTimeout(function () { liveStatus.textContent = msg; }, 20);
+      }
+
       function applyLiveRel() {
         if (!liveRel) return;
         var lang = document.documentElement.lang || 'en';
         var pill = document.getElementById('zragy-ver-pill');
         var dlBtn = document.getElementById('zragy-dl-btn');
         var footRel = document.getElementById('zragy-footer-rel');
+        var footBrand = document.getElementById('zragy-footer-brand');
         if (pill) pill.textContent = liveRel.tag;
         if (dlBtn) {
           dlBtn.href = liveRel.url;
@@ -1022,42 +1362,100 @@
           footRel.href = liveRel.url;
           footRel.textContent = 'Release ' + liveRel.tag;
         }
+        if (footBrand) {
+          footBrand.textContent = 'ZRagy ' + liveRel.tag + ' \u00b7 Apache License 2.0';
+        }
       }
+
       function setLang(lang) {
         document.documentElement.lang = lang;
         langBtns.forEach(function (b) {
-          b.classList.toggle('active', b.dataset.lang === lang);
+          var isSelected = b.dataset.lang === lang;
+          b.classList.toggle('active', isSelected);
+          b.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
         });
         document.querySelectorAll('[data-' + lang + ']').forEach(function (el) {
           if (liveRel && el.id === 'zragy-dl-btn') return;
           el.innerHTML = el.getAttribute('data-' + lang);
         });
+        document.querySelectorAll('[data-label-' + lang + ']').forEach(function (el) {
+          el.setAttribute('data-label', el.getAttribute('data-label-' + lang));
+        });
         applyLiveRel();
       }
+
       langBtns.forEach(function (b) {
         b.addEventListener('click', function () { setLang(b.dataset.lang); });
       });
 
-      var tabBtns = document.querySelectorAll('.tab-btn');
-      tabBtns.forEach(function (b) {
-        b.addEventListener('click', function () {
-          var target = b.dataset.tab;
-          tabBtns.forEach(function (x) { x.classList.toggle('active', x === b); });
-          document.querySelectorAll('.tab-panel').forEach(function (p) {
-            p.classList.toggle('active', p.id === 'tab-' + target);
+      /* Accessible ARIA tablists with keyboard navigation */
+      document.querySelectorAll('[role="tablist"]').forEach(function (tablist) {
+        var tabs = Array.prototype.slice.call(tablist.querySelectorAll('[role="tab"]'));
+        function activateTab(tab, moveFocus) {
+          tabs.forEach(function (t) {
+            var active = t === tab;
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+            t.setAttribute('tabindex', active ? '0' : '-1');
+            var panelId = t.getAttribute('aria-controls');
+            var panel = panelId ? document.getElementById(panelId) : null;
+            if (panel) panel.hidden = !active;
+          });
+          if (moveFocus) tab.focus();
+        }
+        tabs.forEach(function (tab, idx) {
+          tab.addEventListener('click', function () { activateTab(tab, false); });
+          tab.addEventListener('keydown', function (e) {
+            var nextIdx = null;
+            if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+            else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+            else if (e.key === 'Home') nextIdx = 0;
+            else if (e.key === 'End') nextIdx = tabs.length - 1;
+            if (nextIdx !== null) {
+              e.preventDefault();
+              activateTab(tabs[nextIdx], true);
+            }
           });
         });
       });
 
+      function copyFallback(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        document.body.removeChild(ta);
+        return ok;
+      }
+
       document.querySelectorAll('.copy-btn').forEach(function (btn) {
+        var resetTimer = null;
         btn.addEventListener('click', function () {
-          var text = btn.dataset.copy;
+          var text = btn.dataset.copy || '';
           var lang = document.documentElement.lang || 'en';
+          function showResult(ok) {
+            var label = ok
+              ? (lang === 'id' ? 'Tersalin' : 'Copied')
+              : (lang === 'id' ? 'Gagal salin' : 'Copy failed');
+            btn.textContent = label;
+            announce(label);
+            if (resetTimer) clearTimeout(resetTimer);
+            resetTimer = setTimeout(function () {
+              var curLang = document.documentElement.lang || 'en';
+              btn.textContent = btn.getAttribute('data-' + curLang) || 'Copy';
+            }, 1500);
+          }
           if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(function () {
-              btn.textContent = lang === 'id' ? 'Tersalin' : 'Copied';
-              setTimeout(function () { btn.textContent = btn.getAttribute('data-' + lang); }, 1400);
-            });
+            navigator.clipboard.writeText(text).then(
+              function () { showResult(true); },
+              function () { showResult(copyFallback(text)); }
+            );
+          } else {
+            showResult(copyFallback(text));
           }
         });
       });
