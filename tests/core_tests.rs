@@ -2204,6 +2204,61 @@ fn test_mcp_tools_list_preview_first_and_task_start_session_key() {
     assert!(gen_vid_desc.contains("/zragy save"));
     assert!(!gen_vid_desc.contains("/storage/emulated/0/Movies/ZRagy/"));
 
+    // Every tool must expose rich descriptions, annotations, additionalProperties=false,
+    // and non-empty descriptions on 100% of inputSchema properties (TDQS quality gate).
+    for tool in tools {
+        let tname = tool
+            .get("name")
+            .and_then(|v| v.as_str())
+            .expect("tool name");
+        let desc = tool
+            .get("description")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        assert!(
+            desc.len() >= 100,
+            "{tname} description too short ({} chars)",
+            desc.len()
+        );
+        let ann = tool
+            .get("annotations")
+            .expect("tool annotations object");
+        assert!(
+            ann.get("title")
+                .and_then(|v| v.as_str())
+                .map(|s| !s.is_empty())
+                .unwrap_or(false),
+            "{tname} missing annotations.title"
+        );
+        for hint in ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] {
+            assert!(
+                ann.get(hint).and_then(|v| v.as_bool()).is_some(),
+                "{tname} missing boolean annotations.{hint}"
+            );
+        }
+        let schema = tool.get("inputSchema").expect("inputSchema");
+        assert_eq!(
+            schema.get("additionalProperties").and_then(|v| v.as_bool()),
+            Some(false),
+            "{tname} must set additionalProperties=false"
+        );
+        let props = schema
+            .get("properties")
+            .and_then(|v| v.as_object())
+            .expect("properties object");
+        assert!(!props.is_empty(), "{tname} must have properties");
+        for (pname, pval) in props {
+            let pdesc = pval
+                .get("description")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            assert!(
+                pdesc.len() >= 20,
+                "{tname}.{pname} missing/short description: {pdesc}"
+            );
+        }
+    }
+
     let _ = fs::remove_dir_all(&dir);
 }
 

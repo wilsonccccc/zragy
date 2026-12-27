@@ -69,7 +69,90 @@ pub fn format_veo_poll_output(res: &VideoGenerationResult) -> String {
     )
 }
 
-fn tool_def(name: &str, description: &str, properties: JsonValue, required: Vec<&str>) -> JsonValue {
+fn str_prop(description: &str) -> JsonValue {
+    obj(vec![
+        ("type", JsonValue::String("string".to_string())),
+        ("description", JsonValue::String(description.to_string())),
+    ])
+}
+
+fn str_prop_default(description: &str, default: &str) -> JsonValue {
+    obj(vec![
+        ("type", JsonValue::String("string".to_string())),
+        ("description", JsonValue::String(description.to_string())),
+        ("default", JsonValue::String(default.to_string())),
+    ])
+}
+
+fn enum_prop(description: &str, values: &[&str], default: Option<&str>) -> JsonValue {
+    let mut fields = vec![
+        ("type", JsonValue::String("string".to_string())),
+        ("description", JsonValue::String(description.to_string())),
+        (
+            "enum",
+            JsonValue::Array(
+                values
+                    .iter()
+                    .map(|v| JsonValue::String((*v).to_string()))
+                    .collect(),
+            ),
+        ),
+    ];
+    if let Some(def) = default {
+        fields.push(("default", JsonValue::String(def.to_string())));
+    }
+    obj(fields)
+}
+
+fn bool_prop(description: &str, default: bool) -> JsonValue {
+    obj(vec![
+        ("type", JsonValue::String("boolean".to_string())),
+        ("description", JsonValue::String(description.to_string())),
+        ("default", JsonValue::Bool(default)),
+    ])
+}
+
+fn int_prop(description: &str, default: f64, min: f64, max: f64) -> JsonValue {
+    obj(vec![
+        ("type", JsonValue::String("integer".to_string())),
+        ("description", JsonValue::String(description.to_string())),
+        ("default", JsonValue::Number(default)),
+        ("minimum", JsonValue::Number(min)),
+        ("maximum", JsonValue::Number(max)),
+    ])
+}
+
+fn str_array_prop(description: &str) -> JsonValue {
+    obj(vec![
+        ("type", JsonValue::String("array".to_string())),
+        ("items", obj(vec![("type", JsonValue::String("string".to_string()))])),
+        ("description", JsonValue::String(description.to_string())),
+    ])
+}
+
+fn tool_annotations(
+    title: &str,
+    read_only: bool,
+    destructive: bool,
+    idempotent: bool,
+    open_world: bool,
+) -> JsonValue {
+    obj(vec![
+        ("title", JsonValue::String(title.to_string())),
+        ("readOnlyHint", JsonValue::Bool(read_only)),
+        ("destructiveHint", JsonValue::Bool(destructive)),
+        ("idempotentHint", JsonValue::Bool(idempotent)),
+        ("openWorldHint", JsonValue::Bool(open_world)),
+    ])
+}
+
+fn tool_def(
+    name: &str,
+    description: &str,
+    properties: JsonValue,
+    required: Vec<&str>,
+    annotations: JsonValue,
+) -> JsonValue {
     obj(vec![
         ("name", JsonValue::String(name.to_string())),
         ("description", JsonValue::String(description.to_string())),
@@ -87,8 +170,10 @@ fn tool_def(name: &str, description: &str, properties: JsonValue, required: Vec<
                             .collect(),
                     ),
                 ),
+                ("additionalProperties", JsonValue::Bool(false)),
             ]),
         ),
+        ("annotations", annotations),
     ])
 }
 
@@ -98,251 +183,297 @@ fn list_tools_result() -> JsonValue {
         JsonValue::Array(vec![
             tool_def(
                 "zragy_relay_chat",
-                "Relay a prompt (text, image generation, web search, or multimodal Vision/file analysis) to the bound Gemini Web conversation (1-to-1 with Antigravity conversationId), with optional prior_context/local_context sync and automatic 429 failover.",
+                "Send a prompt (text Q&A, web search grounding, or multimodal Vision/file analysis) to the Gemini Web thread bound 1-to-1 to an Antigravity conversation (session_key), with optional prior_context/local_context sync and automatic HTTP 429 multi-account failover. Use this for ongoing bound conversations; use zragy_task_start for standalone queries that should not touch active chat relay state. Returns the Gemini Web reply text plus any cached preview file:// links, or an error if no Gemini Web account is connected.",
                 obj(vec![
-                    ("session_key", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                    ("message", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                    ("model", obj(vec![("type", JsonValue::String("string".to_string()))])),
+                    (
+                        "session_key",
+                        str_prop("Antigravity conversation ID or session key bound 1-to-1 to a Gemini Web thread (e.g. 'conv-123')."),
+                    ),
+                    (
+                        "message",
+                        str_prop("Prompt text to send to Gemini Web. May be empty only when local file paths are supplied in 'files'."),
+                    ),
+                    (
+                        "model",
+                        str_prop("Optional Gemini Web model slug or alias (e.g. 'auto-best', 'neon', 'helium', 'carbon', 'banana'). Defaults to the session's active relay model."),
+                    ),
                     (
                         "effort",
-                        obj(vec![
-                            ("type", JsonValue::String("string".to_string())),
-                            (
-                                "description",
-                                JsonValue::String(
-                                    "Optional thinking effort for Gemini /agent: auto, low, medium, high, or max.".to_string(),
-                                ),
-                            ),
-                        ]),
+                        enum_prop(
+                            "Optional thinking effort hint for Gemini /agent transport.",
+                            &["auto", "low", "medium", "high", "max"],
+                            Some("auto"),
+                        ),
                     ),
                     (
                         "transport",
-                        obj(vec![
-                            ("type", JsonValue::String("string".to_string())),
-                            (
-                                "description",
-                                JsonValue::String(
-                                    "Optional transport override: auto (default, /agent with /app fallback), agent, or app.".to_string(),
-                                ),
-                            ),
-                        ]),
+                        enum_prop(
+                            "Optional Gemini Web transport override ('auto' tries /agent with automatic /app fallback).",
+                            &["auto", "agent", "app"],
+                            Some("auto"),
+                        ),
                     ),
                     (
                         "feature_mode",
-                        obj(vec![
-                            ("type", JsonValue::String("string".to_string())),
-                            (
-                                "description",
-                                JsonValue::String(
-                                    "Optional Gemini Web tool lock: banana/image (14, Nano Banana 3), deep_research (1), canvas (2), learning (24).".to_string(),
-                                ),
-                            ),
-                        ]),
+                        enum_prop(
+                            "Optional Gemini Web feature lock: 'banana'/'image' (Nano Banana 3), 'deep_research', 'canvas', or 'learning'.",
+                            &["banana", "image", "deep_research", "canvas", "learning"],
+                            None,
+                        ),
                     ),
                     (
                         "files",
-                        obj(vec![
-                            ("type", JsonValue::String("array".to_string())),
-                            ("items", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                            (
-                                "description",
-                                JsonValue::String(
-                                    "Optional local file or image paths (PNG, JPG, PDF, code, text) to upload to Gemini Web for Vision/document analysis.".to_string(),
-                                ),
-                            ),
-                        ]),
+                        str_array_prop("Optional local file or image paths (PNG, JPG, WebP, PDF, Office docs, text, code; max 25 MB) to upload to Gemini Web for Vision or document analysis. Sensitive files (.env, .netrc, keys, cookies) are blocked."),
                     ),
-                    ("prior_context", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                    ("local_context", obj(vec![("type", JsonValue::String("string".to_string()))])),
+                    (
+                        "prior_context",
+                        str_prop("Optional compact summary of prior Antigravity turns, injected once before the first Gemini Web turn when prior_synced is false."),
+                    ),
+                    (
+                        "local_context",
+                        str_prop("Optional summary of local Antigravity coding turns performed while relay was off or handed off, injected once when dirty_since_off is true."),
+                    ),
                 ]),
                 vec!["session_key", "message"],
+                tool_annotations("Relay Chat to Bound Gemini Web Thread", false, false, false, true),
             ),
             tool_def(
                 "zragy_model",
-                "List available Gemini Web models from synced account metadata or set the default model.",
+                "Inspect, set, or sync Gemini Web models for ZRagy. Supports action='list' (returns JSON with default_model and available_models from the active account), action='set' (updates local default_model to the specified model slug), and action='sync' (queries Gemini Web for all connected accounts, updates available_models and /agent support, and regenerates dynamic /zragy-<slug> slash skills). Returns structured JSON for list/sync or a confirmation message for set.",
                 obj(vec![
-                    ("action", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                    ("model", obj(vec![("type", JsonValue::String("string".to_string()))])),
+                    (
+                        "action",
+                        enum_prop(
+                            "Model operation: 'list' reads cached models, 'set' changes default_model, 'sync' refreshes models and dynamic skills from Gemini Web.",
+                            &["list", "set", "sync"],
+                            Some("list"),
+                        ),
+                    ),
+                    (
+                        "model",
+                        str_prop("Target model slug or alias used when action='set' (e.g. 'auto-best', 'neon', 'helium', 'carbon'). Ignored for 'list' and 'sync'."),
+                    ),
                 ]),
                 vec![],
+                tool_annotations("Manage Gemini Web Models", false, false, true, true),
             ),
             tool_def(
                 "zragy_account",
-                "List, switch, remove, or log in to connected Gemini Web accounts (action: list, use, remove, login). On Desktop, action=login opens an isolated Chromium/Chrome/Edge/Brave window to sign in automatically, or imports a Netscape cookies.txt when cookies_path is provided.",
+                "Manage connected Gemini Web accounts in ~/.config/zragy/accounts/. Supports action='list' (returns JSON array with id, email, status, requests_today, models_count, agent_supported), action='use' (switches active account and resyncs dynamic skills), action='remove' (deletes a stored account and resyncs skills), and action='login' (Desktop: opens an isolated Chromium/Chrome/Edge/Brave window via loopback CDP or imports Netscape cookies.txt when cookies_path is set).",
                 obj(vec![
-                    ("action", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                    ("id_or_email", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                    ("cookies_path", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                    ("timeout_secs", obj(vec![("type", JsonValue::String("number".to_string()))])),
+                    (
+                        "action",
+                        enum_prop(
+                            "Account operation: 'list' inspects accounts, 'use' activates an account, 'remove' deletes an account, 'login' signs in or imports cookies.txt.",
+                            &["list", "use", "remove", "login"],
+                            Some("list"),
+                        ),
+                    ),
+                    (
+                        "id_or_email",
+                        str_prop("Account ID or Google email address (e.g. 'user@gmail.com'). Required for action='use' and action='remove'; optional email label override for action='login' with cookies_path."),
+                    ),
+                    (
+                        "cookies_path",
+                        str_prop("Optional absolute path to a Netscape cookies.txt file for action='login', importing credentials without opening a browser window."),
+                    ),
+                    (
+                        "timeout_secs",
+                        int_prop(
+                            "Maximum seconds to wait for interactive Desktop browser login when action='login' without cookies_path.",
+                            240.0,
+                            10.0,
+                            600.0,
+                        ),
+                    ),
                 ]),
                 vec![],
+                tool_annotations("Manage Connected Gemini Web Accounts", false, true, false, true),
             ),
             tool_def(
                 "zragy_status",
-                "Show current ZRagy relay status, active account email, model, and local daily request counter (or run diagnostics with doctor: true).",
+                "Inspect the active ZRagy relay state for a bound session or run full installation diagnostics. By default returns JSON with relay_enabled, model, effort, transport, gemini_conversation_id, dirty_since_off, accounts_total, active_email, agent_supported, and requests_today. Set doctor=true to run local manifest, hooks, MCP, binary, permission, and context-budget checks (and network=true to also verify live Gemini Web auth). Use zragy_task_status instead to inspect a standalone task session key.",
                 obj(vec![
                     (
                         "session_key",
-                        obj(vec![("type", JsonValue::String("string".to_string()))]),
+                        str_prop_default(
+                            "Antigravity conversation ID or session key whose bound relay state to inspect (ignored when doctor=true).",
+                            "default",
+                        ),
                     ),
                     (
                         "doctor",
-                        obj(vec![("type", JsonValue::String("boolean".to_string()))]),
+                        bool_prop(
+                            "When true, runs full local ZRagy installation and configuration diagnostics instead of returning session status.",
+                            false,
+                        ),
                     ),
                     (
                         "network",
-                        obj(vec![("type", JsonValue::String("boolean".to_string()))]),
+                        bool_prop(
+                            "When true alongside doctor=true, performs a live Gemini Web session and /agent reachability check.",
+                            false,
+                        ),
                     ),
                 ]),
                 vec![],
+                tool_annotations("Inspect ZRagy Relay Status and Diagnostics", true, false, true, true),
             ),
             tool_def(
                 "zragy_task_start",
-                "Start a standalone Gemini Web query (supports images/files) without toggling the active chat relay.",
+                "Run a standalone Gemini Web query (text, web search, or multimodal files/images) without toggling or modifying the active Antigravity chat relay state. Stores binding metadata under session_key so it can be checked later via zragy_task_status. Use zragy_relay_chat instead when continuing a 1-to-1 bound Antigravity conversation. Returns the Gemini Web response text and any cached preview links.",
                 obj(vec![
-                    ("message", obj(vec![("type", JsonValue::String("string".to_string()))])),
+                    (
+                        "message",
+                        str_prop("Prompt text to execute on Gemini Web as a standalone query."),
+                    ),
                     (
                         "session_key",
-                        obj(vec![
-                            ("type", JsonValue::String("string".to_string())),
-                            (
-                                "description",
-                                JsonValue::String(
-                                    "Optional custom session key to inspect later with zragy_task_status.".to_string(),
-                                ),
-                            ),
-                        ]),
+                        str_prop_default(
+                            "Optional custom key under which standalone task metadata is saved for later lookup via zragy_task_status.",
+                            "task-standalone",
+                        ),
                     ),
-                    ("model", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                    ("effort", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                    ("transport", obj(vec![("type", JsonValue::String("string".to_string()))])),
+                    (
+                        "model",
+                        str_prop("Optional Gemini Web model slug or alias (e.g. 'auto-best', 'neon', 'helium'). Defaults to the configured default model."),
+                    ),
+                    (
+                        "effort",
+                        enum_prop(
+                            "Optional thinking effort hint for Gemini /agent transport.",
+                            &["auto", "low", "medium", "high", "max"],
+                            Some("auto"),
+                        ),
+                    ),
+                    (
+                        "transport",
+                        enum_prop(
+                            "Optional Gemini Web transport override ('auto' tries /agent with automatic /app fallback).",
+                            &["auto", "agent", "app"],
+                            Some("auto"),
+                        ),
+                    ),
                     (
                         "files",
-                        obj(vec![
-                            ("type", JsonValue::String("array".to_string())),
-                            ("items", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                        ]),
+                        str_array_prop("Optional local file or image paths (PNG, JPG, WebP, PDF, docs, code; max 25 MB) to upload with the standalone query."),
                     ),
                 ]),
                 vec!["message"],
+                tool_annotations("Run Standalone Gemini Web Query", false, false, false, true),
             ),
             tool_def(
                 "zragy_task_status",
-                "Check status of a standalone ZRagy session key.",
+                "Read local binding metadata for a standalone ZRagy task session created by zragy_task_start without making network calls. Returns JSON with session_key, gemini_conversation_id, model, and account_email. Use zragy_status instead for active bound chat relay state, daily counters, or doctor diagnostics.",
                 obj(vec![(
                     "session_key",
-                    obj(vec![("type", JsonValue::String("string".to_string()))]),
+                    str_prop("Standalone task session key previously passed to zragy_task_start (e.g. 'task-standalone' or a custom task ID)."),
                 )]),
                 vec!["session_key"],
+                tool_annotations("Inspect Standalone Task Session Binding", true, false, true, false),
             ),
             tool_def(
                 "zragy_generate_image",
-                "Generate or edit images directly with Gemini Web Nano Banana 3 (locked FEATURE_MODE_IMAGE_GENERATION = 14) using Gemini Web quota. Preview-first: caches images in ~/.config/zragy/cache/previews/ (max 40 files) and returns file:// links; users save to Pictures/ZRagy/ via /zragy save.",
+                "Generate or edit images directly with Gemini Web Nano Banana 3 (locked FEATURE_MODE_IMAGE_GENERATION = 14) using Gemini Web quota. Preview-first: caches images in ~/.config/zragy/cache/previews/ (max 40 files) and returns Markdown image previews, file:// links, and a '> [ZRagy | banana | mcp]' footer; users save to Pictures/ZRagy/ via /zragy save. Supports automatic HTTP 429 account failover.",
                 obj(vec![
                     (
                         "prompt",
-                        obj(vec![
-                            ("type", JsonValue::String("string".to_string())),
-                            (
-                                "description",
-                                JsonValue::String("Image description or edit instruction.".to_string()),
-                            ),
-                        ]),
+                        str_prop("Detailed image description or editing instruction for Nano Banana 3."),
                     ),
                     (
                         "aspect_ratio",
-                        obj(vec![
-                            ("type", JsonValue::String("string".to_string())),
-                            (
-                                "description",
-                                JsonValue::String(
-                                    "Optional aspect ratio: 1:1, 16:9, 9:16, 4:3, or 3:4.".to_string(),
-                                ),
-                            ),
-                        ]),
+                        enum_prop(
+                            "Optional output aspect ratio appended to the generation prompt.",
+                            &["1:1", "16:9", "9:16", "4:3", "3:4"],
+                            None,
+                        ),
                     ),
                     (
                         "files",
-                        obj(vec![
-                            ("type", JsonValue::String("array".to_string())),
-                            ("items", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                            (
-                                "description",
-                                JsonValue::String(
-                                    "Optional local reference image paths for Nano Banana image-to-image editing.".to_string(),
-                                ),
-                            ),
-                        ]),
+                        str_array_prop("Optional local reference image paths (PNG, JPG, WebP) for Nano Banana image-to-image editing."),
                     ),
-                    ("session_key", obj(vec![("type", JsonValue::String("string".to_string()))])),
+                    (
+                        "session_key",
+                        str_prop_default(
+                            "Optional session key used to record cached preview image paths for /zragy save.",
+                            "banana-standalone",
+                        ),
+                    ),
                 ]),
                 vec!["prompt"],
+                tool_annotations("Generate or Edit Image with Nano Banana 3", false, false, false, true),
             ),
             tool_def(
                 "zragy_generate_video",
-                "Generate a video with Google Veo on Gemini Web (locked FEATURE_MODE_VIDEO_GENERATION = 11, supports text-to-video and image-to-video via files), poll until ready, and cache the .mp4 preview in ~/.config/zragy/cache/previews/ (max 40 files; users save to Movies/ZRagy/ via /zragy save). Also accepts conversation_id to check/download a previously started Veo job.",
+                "Generate a 720p MP4 video with Google Veo on Gemini Web (locked FEATURE_MODE_VIDEO_GENERATION = 11, supports text-to-video and image-to-video via files), poll until ready, and cache the .mp4 preview in ~/.config/zragy/cache/previews/ (max 40 files; users save to Movies/ZRagy/ via /zragy save). Also accepts an existing conversation_id (c_xxx) to poll and download a previously started Veo job. Returns Markdown poster preview, file:// video link, conversation_id, and '> [ZRagy | veo | mcp]' footer.",
                 obj(vec![
                     (
                         "prompt",
-                        obj(vec![
-                            ("type", JsonValue::String("string".to_string())),
-                            (
-                                "description",
-                                JsonValue::String("Video description to generate with Google Veo.".to_string()),
-                            ),
-                        ]),
+                        str_prop("Video description for Google Veo. Required when starting a new video job; omit only when polling an existing job with conversation_id."),
                     ),
                     (
                         "files",
-                        obj(vec![
-                            ("type", JsonValue::String("array".to_string())),
-                            ("items", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                            (
-                                "description",
-                                JsonValue::String(
-                                    "Optional local reference image path(s) for Veo image-to-video.".to_string(),
-                                ),
-                            ),
-                        ]),
+                        str_array_prop("Optional local reference image path(s) for Veo image-to-video generation."),
                     ),
                     (
                         "conversation_id",
-                        obj(vec![
-                            ("type", JsonValue::String("string".to_string())),
-                            (
-                                "description",
-                                JsonValue::String(
-                                    "Optional existing Gemini Web c_xxx conversation ID to poll/download a previously started Veo video.".to_string(),
-                                ),
-                            ),
-                        ]),
+                        str_prop("Optional existing Gemini Web conversation ID (format 'c_xxxxxxxxxxxxxxxx') returned by a prior Veo call to poll and download a pending render."),
                     ),
                     (
                         "wait_secs",
-                        obj(vec![
-                            ("type", JsonValue::String("number".to_string())),
-                            (
-                                "description",
-                                JsonValue::String(
-                                    "Maximum seconds to poll for Veo rendering completion (default 180).".to_string(),
-                                ),
-                            ),
-                        ]),
+                        int_prop(
+                            "Maximum seconds to poll for Veo rendering completion (0 starts the job and returns immediately with status='pending').",
+                            180.0,
+                            0.0,
+                            600.0,
+                        ),
                     ),
-                    ("session_key", obj(vec![("type", JsonValue::String("string".to_string()))])),
+                    (
+                        "session_key",
+                        str_prop_default(
+                            "Optional session key used to record cached preview video paths for /zragy save.",
+                            "veo-standalone",
+                        ),
+                    ),
                 ]),
                 vec![],
+                tool_annotations("Generate or Poll Video with Google Veo", false, false, false, true),
             ),
             tool_def(
                 "zragy_history",
-                "List recent Gemini Web conversations, read a conversation by c_xxx ID, or bind the current Antigravity session to an existing Gemini Web conversation.",
+                "List, read, or bind remote Gemini Web conversations from the active account. Supports action='list' (returns JSON array of {conversation_id, title}), action='read' (fetches full conversation text for a c_xxx conversation_id), and action='bind' (links a local Antigravity session_key to an existing c_xxx conversation_id and enables relay). Use zragy_status instead to inspect local relay state without querying remote history.",
                 obj(vec![
-                    ("action", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                    ("conversation_id", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                    ("session_key", obj(vec![("type", JsonValue::String("string".to_string()))])),
-                    ("limit", obj(vec![("type", JsonValue::String("number".to_string()))])),
+                    (
+                        "action",
+                        enum_prop(
+                            "History operation: 'list' fetches recent Gemini Web threads, 'read' downloads transcript text for conversation_id, 'bind' attaches session_key to conversation_id.",
+                            &["list", "read", "bind"],
+                            Some("list"),
+                        ),
+                    ),
+                    (
+                        "conversation_id",
+                        str_prop("Gemini Web conversation ID starting with 'c_' (e.g. 'c_0123456789abcdef'). Required for action='read' and action='bind'."),
+                    ),
+                    (
+                        "session_key",
+                        str_prop_default(
+                            "Local Antigravity session key to bind when action='bind'.",
+                            "default",
+                        ),
+                    ),
+                    (
+                        "limit",
+                        int_prop(
+                            "Maximum number of recent Gemini Web conversations to return when action='list'.",
+                            15.0,
+                            1.0,
+                            100.0,
+                        ),
+                    ),
                 ]),
                 vec![],
+                tool_annotations("List, Read, or Bind Gemini Web Conversations", false, false, true, true),
             ),
         ]),
     )])
