@@ -18,6 +18,7 @@
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/dependencies-0%20crates-16A34A" alt="Zero external crates"></a>
   <img src="https://img.shields.io/badge/Desktop%20%2B%20Android-compatible-0E7490" alt="Desktop and Android">
   <a href="https://zamallrock.github.io/zragy/"><img src="https://img.shields.io/badge/docs-GitHub%20Pages-690AAE?logo=githubpages&logoColor=white" alt="ZRagy Docs"></a>
+  <a href="https://glama.ai/mcp/servers/zamallrock/zragy"><img src="https://glama.ai/mcp/servers/zamallrock/zragy/badges/score.svg" alt="Glama MCP Score"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-FBBF24" alt="Apache 2.0 License"></a>
 </p>
 
@@ -152,6 +153,23 @@ These extras are optional and only active when you explicitly call them:
 | `zragy_task_status` | Check binding metadata for a standalone session key. |
 | `zragy_generate_image` | Optional **Nano Banana 3** image generation/editing (`prompt`, `aspect_ratio`, `files`, `session_key`). |
 | `zragy_generate_video` | Optional **Google Veo** video generation (`prompt`, `files`, `conversation_id`, `wait_secs`). |
+
+### Standalone MCP Setup (`mcpServers`)
+
+Antigravity installs `mcp_config.json` automatically via `agy plugin install`. To connect `zragy-mcp` directly from other stdio MCP clients (Claude Desktop, Cursor, Windsurf, or custom hosts), add the native binary path (or Docker image built from the root `Dockerfile`) after signing in once with `zragy login`:
+
+```json
+{
+  "mcpServers": {
+    "zragy": {
+      "command": "/path/to/zragy-mcp",
+      "args": []
+    }
+  }
+}
+```
+
+Optional environment variables: `ZRAGY_HOME` (override default `~/.config/zragy`), `ZRAGY_BROWSER` (custom Chromium path for Desktop login), `ZRAGY_MEDIA_DIR` / `ZRAGY_VIDEO_DIR` (custom save paths), and `ZRAGY_HOOK_DIRECT=0` (disable direct 0-token hook mode when used with Antigravity).
 
 ### CLI Reference
 
