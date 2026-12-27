@@ -18,6 +18,7 @@
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/dependencies-0%20crates-16A34A" alt="Zero external crates"></a>
   <img src="https://img.shields.io/badge/Desktop%20%2B%20Android-compatible-0E7490" alt="Desktop and Android">
   <a href="https://zamallrock.github.io/zragy/"><img src="https://img.shields.io/badge/docs-GitHub%20Pages-690AAE?logo=githubpages&logoColor=white" alt="ZRagy Docs"></a>
+  <a href="https://glama.ai/mcp/servers/zamallrock/zragy"><img src="https://glama.ai/mcp/servers/zamallrock/zragy/badges/score.svg" alt="Skor MCP Glama"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-FBBF24" alt="Apache 2.0 License"></a>
 </p>
 
@@ -152,6 +153,23 @@ Fitur tambahan ini bersifat opsional dan hanya aktif bila kamu memanggilnya seca
 | `zragy_task_status` | Cek metadata ikatan untuk session key mandiri. |
 | `zragy_generate_image` | Buat/edit gambar opsional **Nano Banana 3** (`prompt`, `aspect_ratio`, `files`, `session_key`). |
 | `zragy_generate_video` | Buat video opsional **Google Veo** (`prompt`, `files`, `conversation_id`, `wait_secs`). |
+
+### Pengaturan MCP Mandiri (`mcpServers`)
+
+Antigravity memasang `mcp_config.json` secara otomatis melalui `agy plugin install`. Untuk menghubungkan `zragy-mcp` langsung dari klien MCP stdio lain (Claude Desktop, Cursor, Windsurf, atau host kustom), arahkan ke binary native (atau image Docker dari `Dockerfile` di root repo) setelah login sekali lewat `zragy login`:
+
+```json
+{
+  "mcpServers": {
+    "zragy": {
+      "command": "/path/to/zragy-mcp",
+      "args": []
+    }
+  }
+}
+```
+
+Variabel lingkungan opsional: `ZRAGY_HOME` (ubah direktori default `~/.config/zragy`), `ZRAGY_BROWSER` (path Chromium kustom untuk login Desktop), `ZRAGY_MEDIA_DIR` / `ZRAGY_VIDEO_DIR` (lokasi simpan media kustom), dan `ZRAGY_HOOK_DIRECT=0` (matikan mode hook 0-token langsung saat dipakai di Antigravity).
 
 ### Referensi CLI
 
