@@ -201,6 +201,14 @@ Tambahkan `--stage dist/zragy-plugin` ke `pack_plugin.py` untuk instalasi offlin
 
 </details>
 
+## Direktori MCP Glama
+
+<a href="https://glama.ai/mcp/servers/zamallrock/zragy">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/zamallrock/zragy/badge" alt="Server MCP ZRagy" />
+</a>
+
+Lihat skema tool, skor kualitas otomatis, atau inspeksi server `zragy-mcp` di [Glama](https://glama.ai/mcp/servers/zamallrock/zragy).
+
 ## Lisensi
 
 Copyright 2026 zamallrock. Berlisensi [Apache License 2.0](LICENSE).

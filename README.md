@@ -201,6 +201,14 @@ Pass `--stage dist/zragy-plugin` to `pack_plugin.py` for offline `agy plugin ins
 
 </details>
 
+## Glama MCP Listing
+
+<a href="https://glama.ai/mcp/servers/zamallrock/zragy">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/zamallrock/zragy/badge" alt="ZRagy MCP server" />
+</a>
+
+Browse tool schemas, check the automated quality score, or inspect the `zragy-mcp` server on [Glama](https://glama.ai/mcp/servers/zamallrock/zragy).
+
 ## License
 
 Copyright 2026 zamallrock. Licensed under the [Apache License 2.0](LICENSE).
