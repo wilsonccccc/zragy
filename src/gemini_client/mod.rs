@@ -116,8 +116,11 @@ pub(super) fn curl_request_meta(
     cfg.push_str("silent\n");
     cfg.push_str("show-error\n");
     cfg.push_str("compressed\n");
+    cfg.push_str("proto = \"=https\"\n");
     if follow_redirects {
         cfg.push_str("location\n");
+        cfg.push_str("proto-redir = \"=https\"\n");
+        cfg.push_str("max-redirs = 5\n");
     }
     cfg.push_str(&format!("max-time = {}\n", timeout_secs));
     if let Some(st) = stall_timeout_secs {
@@ -433,6 +436,7 @@ pub fn rotate_google_cookies(cookie: &str) -> Result<(String, bool), String> {
     cfg.push_str("silent\n");
     cfg.push_str("show-error\n");
     cfg.push_str("include\n");
+    cfg.push_str("proto = \"=https\"\n");
     cfg.push_str("max-time = 20\n");
     cfg.push_str("header = \"Content-Type: application/json\"\n");
     cfg.push_str("header = \"Origin: https://accounts.google.com\"\n");
@@ -441,9 +445,14 @@ pub fn rotate_google_cookies(cookie: &str) -> Result<(String, bool), String> {
     cfg.push_str(&format!("header = \"Cookie: {}\"\n", curl_escape_cfg(cookie)));
     cfg.push_str("data-raw = \"[000,\\\"-0000000000000000000\\\"]\"\n");
 
-    let mut child = Command::new("curl")
-        .arg("--config")
-        .arg("-")
+    let mut cmd = Command::new("curl");
+    cmd.arg("--config").arg("-");
+    if let Ok(ca) = env::var("SSL_CERT_FILE") {
+        if !ca.trim().is_empty() {
+            cmd.env("SSL_CERT_FILE", ca);
+        }
+    }
+    let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
