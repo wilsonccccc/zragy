@@ -214,6 +214,359 @@ fn truncate_head_tail(s: &str, max_chars: usize) -> String {
     format!("{}{}{}", head, sep, tail)
 }
 
+fn is_tok_boundary(b: u8) -> bool {
+    !(b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+fn is_word_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.'
+}
+
+fn redact_pem_blocks(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(pos) = rest.find("-----BEGIN ") {
+        out.push_str(&rest[..pos]);
+        let after_begin = &rest[pos..];
+        let hdr_end = after_begin.find("-----").map(|_| &after_begin["-----BEGIN ".len()..]);
+        let is_priv = hdr_end
+            .and_then(|s| s.find("-----").map(|e| s[..e].contains("PRIVATE KEY")))
+            .unwrap_or(false);
+        if !is_priv {
+            out.push_str("-----BEGIN ");
+            rest = &after_begin["-----BEGIN ".len()..];
+            continue;
+        }
+        out.push_str("[REDACTED_PRIVATE_KEY]");
+        if let Some(end_idx) = after_begin.find("-----END ") {
+            let after_end = &after_begin[end_idx + "-----END ".len()..];
+            if let Some(tail_dashes) = after_end.find("-----") {
+                rest = &after_end[tail_dashes + 5..];
+                continue;
+            }
+        }
+        rest = "";
+        break;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn redact_prefixed_tokens(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0usize;
+
+    const TOKEN_RULES: &[(&str, usize, bool)] = &[
+        ("github_pat_", 20, false),
+        ("ghp_", 16, false),
+        ("gho_", 16, false),
+        ("ghu_", 16, false),
+        ("ghs_", 16, false),
+        ("ghr_", 16, false),
+        ("AIza", 24, true),
+        ("sk-proj-", 16, true),
+        ("sk-ant-", 16, true),
+        ("sk-live-", 16, true),
+        ("sk-", 16, true),
+        ("xoxb-", 12, true),
+        ("xoxp-", 12, true),
+        ("xoxa-", 12, true),
+        ("xoxs-", 12, true),
+    ];
+
+    while i < bytes.len() {
+        let prev_boundary = i == 0 || is_tok_boundary(bytes[i - 1]);
+
+        if prev_boundary {
+            // AWS Access Key ID: AKIA/ASIA + 16 uppercase alphanumeric chars
+            if (bytes[i..].starts_with(b"AKIA") || bytes[i..].starts_with(b"ASIA"))
+                && i + 20 <= bytes.len()
+                && bytes[i + 4..i + 20]
+                    .iter()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+                && (i + 20 == bytes.len() || is_tok_boundary(bytes[i + 20]))
+            {
+                out.push_str("[REDACTED]");
+                i += 20;
+                continue;
+            }
+
+            // JWT: eyJ<>=8>.eyJ<>=8>.<>=8>
+            if bytes[i..].starts_with(b"eyJ") {
+                let mut j = i;
+                while j < bytes.len()
+                    && (bytes[j].is_ascii_alphanumeric()
+                        || bytes[j] == b'_'
+                        || bytes[j] == b'-'
+                        || bytes[j] == b'.')
+                {
+                    j += 1;
+                }
+                if let Ok(cand) = std::str::from_utf8(&bytes[i..j]) {
+                    let parts: Vec<&str> = cand.split('.').collect();
+                    if parts.len() == 3
+                        && parts[0].starts_with("eyJ")
+                        && parts[1].starts_with("eyJ")
+                        && parts.iter().all(|p| p.len() >= 8)
+                    {
+                        out.push_str("[REDACTED]");
+                        i = j;
+                        continue;
+                    }
+                }
+            }
+
+            // Bearer <token>=16+
+            if i + 7 <= bytes.len()
+                && bytes[i..i + 7].eq_ignore_ascii_case(b"bearer ")
+            {
+                let mut k = i + 7;
+                while k < bytes.len() && bytes[k] == b' ' {
+                    k += 1;
+                }
+                let tok_start = k;
+                while k < bytes.len()
+                    && (bytes[k].is_ascii_alphanumeric()
+                        || matches!(bytes[k], b'_' | b'-' | b'.' | b'+' | b'/' | b'='))
+                {
+                    k += 1;
+                }
+                if k.saturating_sub(tok_start) >= 16 {
+                    out.push_str(&input[i..tok_start]);
+                    out.push_str("[REDACTED]");
+                    i = k;
+                    continue;
+                }
+            }
+
+            // Prefixed API keys / tokens
+            let mut matched_rule = false;
+            for &(prefix, min_rest, allow_dash) in TOKEN_RULES {
+                if bytes[i..].starts_with(prefix.as_bytes()) {
+                    let mut j = i + prefix.len();
+                    while j < bytes.len()
+                        && (bytes[j].is_ascii_alphanumeric()
+                            || bytes[j] == b'_'
+                            || (allow_dash && bytes[j] == b'-'))
+                    {
+                        j += 1;
+                    }
+                    if j.saturating_sub(i + prefix.len()) >= min_rest {
+                        out.push_str("[REDACTED]");
+                        i = j;
+                        matched_rule = true;
+                        break;
+                    }
+                }
+            }
+            if matched_rule {
+                continue;
+            }
+        }
+
+        let ch = input[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn is_placeholder_secret(val: &str) -> bool {
+    let trimmed = val.trim().trim_matches(|c| c == '"' || c == '\'' || c == '`');
+    let lower = trimmed.to_ascii_lowercase();
+    trimmed.len() < 6
+        || lower.starts_with("your_")
+        || lower.starts_with("<")
+        || lower.contains("redacted")
+        || lower == "changeme"
+        || lower == "example"
+        || lower == "placeholder"
+        || lower == "none"
+        || lower == "null"
+        || lower == "true"
+        || lower == "false"
+}
+
+fn redact_cookie_and_kv(input: &str) -> String {
+    const COOKIE_NAMES: &[&str] = &[
+        "__Secure-1PSIDTS",
+        "__Secure-1PSIDCC",
+        "__Secure-1PSID",
+        "__Secure-3PSIDTS",
+        "__Secure-3PSIDCC",
+        "__Secure-3PSID",
+        "SIDCC",
+        "SAPISID",
+        "APISID",
+        "HSID",
+        "SSID",
+    ];
+    const KV_KEYS: &[&str] = &[
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "CLIENT_SECRET",
+        "REFRESH_TOKEN",
+        "ACCESS_TOKEN",
+        "PRIVATE_KEY",
+        "AUTH_TOKEN",
+        "API_KEY",
+        "SECRET_KEY",
+        "PASSWORD",
+        "SECRET",
+        "TOKEN",
+        "COOKIE",
+    ];
+
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0usize;
+
+    while i < bytes.len() {
+        let prev_ok = i == 0 || !is_word_char(bytes[i - 1]);
+        if prev_ok {
+            let mut matched_cookie = false;
+            for &name in COOKIE_NAMES {
+                if bytes[i..].starts_with(name.as_bytes()) {
+                    let after = i + name.len();
+                    if after < bytes.len() && (bytes[after] == b'=' || bytes[after] == b':') {
+                        let sep = bytes[after] as char;
+                        let mut val_start = after + 1;
+                        while val_start < bytes.len() && bytes[val_start] == b' ' {
+                            val_start += 1;
+                        }
+                        let mut val_end = val_start;
+                        while val_end < bytes.len()
+                            && !matches!(
+                                bytes[val_end],
+                                b';' | b' ' | b'\t' | b'\r' | b'\n' | b'"' | b'\'' | b'`' | b',' | b')'
+                            )
+                        {
+                            val_end += 1;
+                        }
+                        if val_end > val_start {
+                            out.push_str(name);
+                            out.push(sep);
+                            out.push_str(&input[after + 1..val_start]);
+                            out.push_str("[REDACTED]");
+                            i = val_end;
+                            matched_cookie = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if matched_cookie {
+                continue;
+            }
+
+            let mut matched_kv = false;
+            for &key in KV_KEYS {
+                let klen = key.len();
+                if i + klen < bytes.len() && bytes[i..i + klen].eq_ignore_ascii_case(key.as_bytes())
+                {
+                    let mut after = i + klen;
+                    while after < bytes.len() && bytes[after] == b' ' {
+                        after += 1;
+                    }
+                    if after >= bytes.len() || (bytes[after] != b'=' && bytes[after] != b':') {
+                        continue;
+                    }
+                    let sep = bytes[after];
+                    // Reject partial identifiers like `my_token_count=5`.
+                    if i > 0 && bytes[i - 1] == b'_' {
+                        continue;
+                    }
+                    let sep_end = after + 1;
+                    let mut val_start = sep_end;
+                    while val_start < bytes.len() && (bytes[val_start] == b' ' || bytes[val_start] == b'\t') {
+                        val_start += 1;
+                    }
+                    if val_start >= bytes.len() || bytes[val_start] == b'\n' || bytes[val_start] == b'\r' {
+                        continue;
+                    }
+                    // For `Cookie: __Secure-1PSID=...; ...`, let the cookie-pair loop redact each value cleanly.
+                    if key == "COOKIE"
+                        && sep == b':'
+                        && COOKIE_NAMES
+                            .iter()
+                            .any(|cn| bytes[val_start..].starts_with(cn.as_bytes()))
+                    {
+                        continue;
+                    }
+                    let quote_char = if matches!(bytes[val_start], b'"' | b'\'' | b'`') {
+                        let q = bytes[val_start];
+                        val_start += 1;
+                        Some(q)
+                    } else {
+                        None
+                    };
+                    let mut val_end = val_start;
+                    while val_end < bytes.len() {
+                        let b = bytes[val_end];
+                        if let Some(q) = quote_char {
+                            if b == q || b == b'\n' || b == b'\r' {
+                                break;
+                            }
+                        } else if matches!(b, b' ' | b'\t' | b'\r' | b'\n' | b';' | b',' | b')' | b'}') {
+                            break;
+                        }
+                        val_end += 1;
+                    }
+                    let raw_val = &input[val_start..val_end];
+                    // Avoid false positives on short prose labels like `Token: ZIRKON-909`
+                    // while still catching `TOKEN=shortpass` and `Token: <16+ char secret>`.
+                    if key == "TOKEN" && sep == b':' && raw_val.len() < 16 {
+                        continue;
+                    }
+                    if !is_placeholder_secret(raw_val) {
+                        out.push_str(&input[i..val_start]);
+                        out.push_str("[REDACTED]");
+                        i = val_end;
+                        matched_kv = true;
+                        break;
+                    }
+                }
+            }
+            if matched_kv {
+                continue;
+            }
+        }
+        let ch = input[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+pub fn redact_sensitive_text(input: &str) -> String {
+    if input.is_empty() {
+        return String::new();
+    }
+    let step1 = redact_pem_blocks(input);
+    let step2 = redact_prefixed_tokens(&step1);
+    redact_cookie_and_kv(&step2)
+}
+
+pub fn sanitize_outbound_context(raw: &str, max_chars: usize) -> String {
+    if raw.trim().is_empty() || max_chars == 0 {
+        return String::new();
+    }
+    let redacted = redact_sensitive_text(raw);
+    truncate_head_tail(&redacted, max_chars)
+}
+
+pub fn should_sync_context_for_turn(
+    is_banana: bool,
+    prior_synced: bool,
+    dirty_since_off: bool,
+    switched_account: bool,
+) -> bool {
+    !is_banana && !switched_account && (!prior_synced || dirty_since_off)
+}
+
 pub fn latest_transcript_step_index(transcript_path: &str) -> u64 {
     let tpath = transcript_path.trim();
     if tpath.is_empty() {
@@ -462,7 +815,8 @@ pub fn extract_transcript_context_since(
     let mut used = 0usize;
     for (idx, (role, raw_text)) in recent.iter().rev().enumerate() {
         let per_msg_cap = if idx < 2 { 2000 } else { 600 };
-        let capped = truncate_head_tail(raw_text, per_msg_cap);
+        let redacted = redact_sensitive_text(raw_text);
+        let capped = truncate_head_tail(&redacted, per_msg_cap);
         let line = format!("{}: {}", role, capped);
         let line_len = line.chars().count() + 1;
         if used + line_len <= budget {
@@ -470,7 +824,7 @@ pub fn extract_transcript_context_since(
             chosen.push(line);
         } else if chosen.is_empty() && budget > role.len() + 6 {
             let room = budget.saturating_sub(role.len() + 3);
-            chosen.push(format!("{}: {}", role, truncate_head_tail(raw_text, room)));
+            chosen.push(format!("{}: {}", role, truncate_head_tail(&redacted, room)));
             break;
         } else {
             break;
@@ -509,7 +863,10 @@ pub fn normalize_media_uri(raw: &str) -> &str {
     s
 }
 
-pub fn extract_latest_user_media(transcript_path: &str) -> Vec<String> {
+pub fn extract_latest_user_media_for_prompt(
+    transcript_path: &str,
+    expected_prompt: Option<&str>,
+) -> Vec<String> {
     let tpath = transcript_path.trim();
     if tpath.is_empty() {
         return Vec::new();
@@ -549,6 +906,22 @@ pub fn extract_latest_user_media(transcript_path: &str) -> Vec<String> {
         if val.get("type").and_then(|v| v.as_str()) != Some("USER_INPUT") {
             continue;
         }
+        if let Some(exp) = expected_prompt {
+            let exp_trimmed = exp.trim();
+            let raw_content = val.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            let tx_prompt = extract_user_request_text(raw_content);
+            let tx_trimmed = tx_prompt.trim();
+            let matched = tx_trimmed == exp_trimmed
+                || parse_slash_command(exp_trimmed)
+                    .map(|(_, rest)| tx_trimmed == rest.trim())
+                    .unwrap_or(false)
+                || parse_slash_command(tx_trimmed)
+                    .map(|(_, rest)| rest.trim() == exp_trimmed)
+                    .unwrap_or(false);
+            if !matched {
+                return Vec::new();
+            }
+        }
         let mut out = Vec::new();
         if let Some(arr) = val.get("media").and_then(|v| v.as_array()) {
             for item in arr {
@@ -573,6 +946,10 @@ pub fn extract_latest_user_media(transcript_path: &str) -> Vec<String> {
         return out;
     }
     Vec::new()
+}
+
+pub fn extract_latest_user_media(transcript_path: &str) -> Vec<String> {
+    extract_latest_user_media_for_prompt(transcript_path, None)
 }
 
 pub const DEFAULT_MEDIA_PROMPT: &str = "Analyze the attached file(s) and summarize or describe their content.";
@@ -605,7 +982,11 @@ pub fn extract_input_media(input: &JsonValue, transcript_path: &str) -> Vec<Stri
             }
         }
     }
-    for path in extract_latest_user_media(transcript_path) {
+    let expected_prompt = input
+        .get("lastUserInput")
+        .or_else(|| input.get("last_user_input"))
+        .and_then(|v| v.as_str());
+    for path in extract_latest_user_media_for_prompt(transcript_path, expected_prompt) {
         if !out.iter().any(|existing: &String| existing == &path) {
             out.push(path);
         }
@@ -664,16 +1045,27 @@ fn execute_direct_relay_turn(
         };
 
         let is_banana = state.model == "banana";
-        let needs_ctx =
-            !is_banana && (!state.prior_synced || state.dirty_since_off || switched_account);
+        // Strict cross-account isolation: start a fresh thread without carrying context from the prior account.
+        if switched_account {
+            let latest = latest_transcript_step_index(transcript_path);
+            if latest > seen_step {
+                seen_step = latest;
+            }
+        }
+        let needs_ctx = should_sync_context_for_turn(
+            is_banana,
+            state.prior_synced,
+            state.dirty_since_off,
+            switched_account,
+        );
         let ctx_owned = if needs_ctx {
-            let after_step = if switched_account {
-                0
-            } else {
-                state.last_synced_step_index
-            };
-            let (c, s) =
-                extract_transcript_context_since(transcript_path, prompt, after_step, 8, 5000);
+            let (c, s) = extract_transcript_context_since(
+                transcript_path,
+                prompt,
+                state.last_synced_step_index,
+                8,
+                5000,
+            );
             if s > seen_step {
                 seen_step = s;
             }
@@ -730,7 +1122,7 @@ fn execute_direct_relay_turn(
             );
         }
         if matches!(res, Err(ClientError::Parse(_))) && !use_conv.is_empty() {
-            let retry_prefix = if is_banana {
+            let retry_prefix = if is_banana || switched_account {
                 String::new()
             } else {
                 let (retry_ctx, s) =
@@ -804,7 +1196,7 @@ fn execute_direct_relay_turn(
                             }
                         }
                         if retry_res.is_none() {
-                            let retry_ctx = if prompt.chars().count() < 120 {
+                            let retry_ctx = if !switched_account && prompt.chars().count() < 120 {
                                 let (c, _) = extract_transcript_context_since(
                                     transcript_path,
                                     prompt,

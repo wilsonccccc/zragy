@@ -821,7 +821,7 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
             } else {
                 None
             };
-            let context_prefix = if !relay.prior_synced {
+            let raw_context_prefix = if !relay.prior_synced {
                 args.get("prior_context")
                     .and_then(|v| v.as_str())
                     .unwrap_or("")
@@ -832,6 +832,8 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
             } else {
                 ""
             };
+            let sanitized_context_prefix =
+                crate::hook_logic::sanitize_outbound_context(raw_context_prefix, 5000);
 
             let mut accounts = load_accounts(base);
             if accounts.is_empty() {
@@ -867,6 +869,12 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                 let use_conv = if switched_account { "" } else { &relay.gemini_conversation_id };
                 let use_req = if switched_account { "" } else { &relay.parent_request_id };
                 let use_resp = if switched_account { "" } else { &relay.parent_response_id };
+                // Strict cross-account isolation: never forward prior account context to a new account.
+                let context_prefix = if switched_account {
+                    ""
+                } else {
+                    sanitized_context_prefix.as_str()
+                };
                 let _ = ensure_fresh_account_cookie(base, &mut accounts[idx], false);
                 let mut res = send_chat_auto(
                     base,

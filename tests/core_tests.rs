@@ -2934,3 +2934,269 @@ fn test_rules_and_skills_context_budget_and_hygiene() {
     }
     assert_eq!(checked, 10, "expected 10 static skills");
 }
+
+#[test]
+fn test_redact_sensitive_text_masks_tokens_cookies_keys_and_preserves_prose() {
+    use zragy::hook_logic::redact_sensitive_text;
+    let gh = format!("{}{}", "ghp_", "1234567890abcdefghij");
+    let gh_pat = format!("{}{}", "github_pat_", "1234567890abcdefghijklm");
+    let g_key = format!("{}{}", "AIza", "SyDummyTestKey1234567890abcdef");
+    let oai = format!("{}{}", "sk-proj-", "1234567890abcdef123456");
+    let aws = format!("{}{}", "AKIA", "IOSFODNN7EXAMPLE");
+    let slack = format!("{}{}", "xoxb-", "123456789012-abcdef");
+    let jwt = format!("{}.{}.{}", "eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3OCJ9", "abcdefghijkl");
+    let bearer = format!("{} {}", "Bearer", "abcdef1234567890ghijkl");
+    let psid = format!("{}={}", "__Secure-1PSID", "dummy_psid_value_999999");
+    let psidts = format!("{}={}", "__Secure-1PSIDTS", "dummy_ts_888888");
+    let pem_begin = format!("-----{} {}-----", "BEGIN", "PRIVATE KEY");
+    let pem_end = format!("-----{} {}-----", "END", "PRIVATE KEY");
+    let pem_body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSj";
+    let sample = format!(
+        concat!(
+            "Repo: https://github.com/zamallrock/zragy\n",
+            "Normal id: my_token_count=42\n",
+            "GH: {gh}\n",
+            "GHPAT: {gh_pat}\n",
+            "Google: {g_key}\n",
+            "OpenAI: {oai}\n",
+            "AWS: {aws}\n",
+            "Slack: {slack}\n",
+            "JWT: {jwt}\n",
+            "Auth: {bearer}\n",
+            "Cookie: {psid}; {psidts}\n",
+            "PASSWORD=supersecretpassword123\n",
+            "API_KEY=\"dummy_secret_api_key_value\"\n",
+            "PLACEHOLDER_KEY=your_api_key_here\n",
+            "{pem_begin}\n{pem_body}\n{pem_end}\n",
+            "Tail ok."
+        ),
+        gh = gh,
+        gh_pat = gh_pat,
+        g_key = g_key,
+        oai = oai,
+        aws = aws,
+        slack = slack,
+        jwt = jwt,
+        bearer = bearer,
+        psid = psid,
+        psidts = psidts,
+        pem_begin = pem_begin,
+        pem_body = pem_body,
+        pem_end = pem_end,
+    );
+    let out = redact_sensitive_text(&sample);
+    assert!(out.contains("https://github.com/zamallrock/zragy"));
+    assert!(out.contains("my_token_count=42"));
+    assert!(out.contains("Tail ok."));
+    assert!(out.contains("your_api_key_here"));
+    assert!(!out.contains(&gh));
+    assert!(!out.contains(&gh_pat));
+    assert!(!out.contains(&g_key));
+    assert!(!out.contains(&oai));
+    assert!(!out.contains(&aws));
+    assert!(!out.contains(&slack));
+    assert!(!out.contains("eyJhbGciOiJIUzI1NiJ9"));
+    assert!(!out.contains("abcdef1234567890ghijkl"));
+    assert!(!out.contains("dummy_psid_value_999999"));
+    assert!(!out.contains("dummy_ts_888888"));
+    assert!(!out.contains("supersecretpassword123"));
+    assert!(!out.contains("dummy_secret_api_key_value"));
+    assert!(!out.contains(pem_body));
+    assert!(out.contains("[REDACTED_PRIVATE_KEY]"));
+    assert!(out.contains("Bearer [REDACTED]"));
+    assert!(out.contains("__Secure-1PSID=[REDACTED]"));
+    assert!(out.contains("PASSWORD=[REDACTED]"));
+}
+
+#[test]
+fn test_extract_transcript_context_redacts_secrets_and_mcp_sanitizer_caps() {
+    use zragy::hook_logic::{extract_transcript_context_since, sanitize_outbound_context};
+    let dir = temp_dir("transcript-redact");
+    let tpath = dir.join("transcript.jsonl");
+    let gh = format!("{}{}", "ghp_", "aaaaaaaaaaaaaaaaaaaa");
+    let ck = format!("{}={}", "__Secure-1PSID", "dummy_cookie_value_1234");
+    let gk = format!("{}{}", "AIza", "SySecretValueForTesting12345678");
+    let lines = [
+        format!(
+            r#"{{"step_index":1,"type":"USER_INPUT","content":"<USER_REQUEST>token saya {} dan {}</USER_REQUEST>"}}"#,
+            gh, ck
+        ),
+        format!(
+            r#"{{"step_index":2,"type":"PLANNER_RESPONSE","content":"OK saya catat key {} dan PASSWORD=mysecretpass"}}"#,
+            gk
+        ),
+        r#"{"step_index":3,"type":"USER_INPUT","content":"<USER_REQUEST>lanjut</USER_REQUEST>"}"#.to_string(),
+    ];
+    fs::write(&tpath, lines.join("\n")).expect("write transcript");
+    let (ctx, _) = extract_transcript_context_since(tpath.to_str().unwrap(), "lanjut", 0, 8, 5000);
+    assert!(!ctx.contains(&gh));
+    assert!(!ctx.contains("dummy_cookie_value_1234"));
+    assert!(!ctx.contains(&gk));
+    assert!(!ctx.contains("mysecretpass"));
+    assert!(ctx.contains("[REDACTED]"));
+
+    let big = format!("TOKEN=verysecret12345 {}", "x".repeat(6000));
+    let sanitized = sanitize_outbound_context(&big, 500);
+    assert!(!sanitized.contains("verysecret12345"));
+    assert!(sanitized.chars().count() <= 500);
+    assert!(sanitized.contains("...[truncated]..."));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cross_account_strict_isolation_skips_prior_context() {
+    use zragy::hook_logic::should_sync_context_for_turn;
+    assert!(should_sync_context_for_turn(false, false, false, false));
+    assert!(should_sync_context_for_turn(false, true, true, false));
+    assert!(!should_sync_context_for_turn(false, true, false, false));
+    // Banana never syncs text context.
+    assert!(!should_sync_context_for_turn(true, false, true, false));
+    // Strict isolation: switching accounts MUST NOT forward prior account context.
+    assert!(!should_sync_context_for_turn(false, false, true, true));
+    assert!(!should_sync_context_for_turn(false, true, true, true));
+}
+
+#[test]
+fn test_extract_latest_user_media_for_prompt_blocks_stale_attachment() {
+    use zragy::hook_logic::{extract_input_media, extract_latest_user_media_for_prompt};
+    let dir = temp_dir("stale-media");
+    let img = dir.join("old.png");
+    fs::write(&img, b"fake").expect("write img");
+    let img_uri = zragy::json::JsonValue::String(format!("file://{}", img.to_string_lossy()))
+        .to_json_string();
+    let tpath = dir.join("transcript.jsonl");
+    let line = format!(
+        "{{\"step_index\":1,\"type\":\"USER_INPUT\",\"content\":\"<USER_REQUEST>analisa foto lama</USER_REQUEST>\",\"media\":[{{\"uri\":{}}}]}}\n",
+        img_uri
+    );
+    fs::write(&tpath, line).expect("write transcript");
+
+    // Different current prompt -> must NOT attach stale file from previous turn.
+    assert!(
+        extract_latest_user_media_for_prompt(tpath.to_str().unwrap(), Some("halo apa kabar"))
+            .is_empty()
+    );
+    // Matching prompt (or /zragy wrapper) -> allowed.
+    assert_eq!(
+        extract_latest_user_media_for_prompt(tpath.to_str().unwrap(), Some("analisa foto lama")),
+        vec![img.to_string_lossy().to_string()]
+    );
+    assert_eq!(
+        extract_latest_user_media_for_prompt(
+            tpath.to_str().unwrap(),
+            Some("/zragy analisa foto lama")
+        ),
+        vec![img.to_string_lossy().to_string()]
+    );
+    let hook_in = parse_json(r#"{"lastUserInput":"pesan baru tanpa lampiran"}"#).unwrap();
+    assert!(extract_input_media(&hook_in, tpath.to_str().unwrap()).is_empty());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_upload_blocks_extended_sensitive_paths_and_custom_zragy_home() {
+    use std::path::Path;
+    use zragy::gemini_client::{is_sensitive_upload_path, upload_file};
+    let blocked = [
+        "/home/u/.git-credentials",
+        "/home/u/.npmrc",
+        "/home/u/.pypirc",
+        "/home/u/.docker/config.json",
+        "/home/u/.cargo/credentials",
+        "/home/u/.cargo/credentials.toml",
+        "/home/u/Cookies",
+        "/home/u/Login Data",
+        "/home/u/secrets.json",
+        "/home/u/secrets.yaml",
+        "/home/u/AuthKey_ABC123.p8",
+        "/home/u/client.ovpn",
+    ];
+    for p in blocked {
+        assert!(
+            is_sensitive_upload_path(Path::new(p)).is_some(),
+            "expected blocked: {}",
+            p
+        );
+    }
+
+    let dir = temp_dir("custom-zragy-home");
+    let custom_file = dir.join("accounts").join("slot.json");
+    fs::create_dir_all(custom_file.parent().unwrap()).unwrap();
+    fs::write(&custom_file, "{}").unwrap();
+    let prev = std::env::var_os("ZRAGY_HOME");
+    std::env::set_var("ZRAGY_HOME", &dir);
+    let blocked_res = upload_file("dummy", custom_file.to_str().unwrap());
+    match prev {
+        Some(v) => std::env::set_var("ZRAGY_HOME", v),
+        None => std::env::remove_var("ZRAGY_HOME"),
+    }
+    assert!(
+        matches!(blocked_res, Err(ref e) if e.to_string().contains("upload blocked for security")),
+        "expected custom ZRAGY_HOME blocked, got: {:?}",
+        blocked_res
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_write_atomic_0600_mode_and_preview_dir_0700() {
+    use zragy::storage::{ensure_dir_0700, write_atomic_0600};
+    let dir = temp_dir("perms-hardening");
+    let sub = dir.join("previews");
+    ensure_dir_0700(&sub).expect("ensure 0700");
+    let fpath = sub.join("secret.json");
+    write_atomic_0600(&fpath, "{}").expect("write 0600");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let dmode = fs::metadata(&sub).unwrap().permissions().mode() & 0o777;
+        let fmode = fs::metadata(&fpath).unwrap().permissions().mode() & 0o777;
+        assert_eq!(dmode, 0o700, "expected dir mode 0700, got {:o}", dmode);
+        assert_eq!(fmode, 0o600, "expected file mode 0600, got {:o}", fmode);
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_download_media_rejects_disallowed_urls_without_writing_files() {
+    use zragy::gemini_client::download_generated_image;
+    let dir = temp_dir("download-reject");
+    let res = download_generated_image(
+        "__Secure-1PSID=dummy_cookie_value_123456",
+        "https://evil.example.com/pixel.png",
+        &dir,
+        1,
+    );
+    assert!(res.is_err());
+    assert!(
+        res.unwrap_err().to_string().contains("disallowed URL host"),
+        "expected disallowed URL host error"
+    );
+    assert!(fs::read_dir(&dir).unwrap().next().is_none());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_upload_blocks_windows_paths_and_case_insensitive_zragy_home() {
+    use std::path::Path;
+    use zragy::gemini_client::is_sensitive_upload_path;
+    let blocked = [
+        r"C:\Users\Alice\AppData\Local\Google\Chrome\User Data\Local State",
+        r"C:\Users\Alice\.azure\accessTokens.json",
+        r"C:\Users\Alice\AppData\Roaming\gcloud\credentials.db",
+        r"C:\Users\Alice\.ssh\id_ed25519_sk",
+        r"C:\Users\Alice\NTUSER.DAT",
+        r"C:\Users\Alice\.config\zragy\accounts\a.json",
+    ];
+    for p in blocked {
+        assert!(
+            is_sensitive_upload_path(Path::new(p)).is_some(),
+            "expected Windows sensitive path blocked: {}",
+            p
+        );
+    }
+    assert!(
+        is_sensitive_upload_path(Path::new(r"C:\Users\Alice\Documents\notes.md")).is_none(),
+        "expected normal Windows doc allowed"
+    );
+}

@@ -799,6 +799,7 @@ pub fn desktop_browser_login(base: &Path, timeout_secs: u64) -> Result<LoginOutc
 
     let child = Command::new(&browser)
         .arg(format!("--user-data-dir={}", profile_dir.display()))
+        .arg("--remote-debugging-address=127.0.0.1")
         .arg(format!("--remote-debugging-port={}", port))
         .arg("--no-first-run")
         .arg("--no-default-browser-check")
@@ -888,6 +889,7 @@ pub fn refresh_cookies_headless(
     let child = Command::new(&browser)
         .arg("--headless=new")
         .arg(format!("--user-data-dir={}", profile_dir.display()))
+        .arg("--remote-debugging-address=127.0.0.1")
         .arg(format!("--remote-debugging-port={}", port))
         .arg("--no-first-run")
         .arg("--no-default-browser-check")
