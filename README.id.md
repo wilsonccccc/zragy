@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="ZRagy Logo" width="340" />
+  <img src="assets/logo.png" alt="Logo ZRagy" width="340" />
 </p>
 
 <h1 align="center">ZRagy</h1>
@@ -9,63 +9,67 @@
 </p>
 
 <p align="center">
-  <strong>ZRagy</strong> adalah plugin <em>clean-room</em> Pure Rust (<code>std</code>-only, tanpa crate eksternal) untuk <strong>Antigravity Desktop</strong> (macOS, Linux, Windows) dan <strong>Antigravity ZR (Android)</strong>, menghubungkan kuota Gemini Web terpisah (Free, Pro, atau Ultra) dengan percakapan yang terikat dan tetap saling terhubung di kedua sisi.
+  <strong>ZRagy</strong> adalah plugin Pure Rust (<code>std</code>-only, 0 crate eksternal) untuk <strong>Antigravity Desktop</strong> (macOS, Linux, Windows) dan <strong>Antigravity ZR (Android)</strong>. Plugin ini mengarahkan chat harian ke kuota Gemini Web kamu (Free, Pro, atau Ultra) sambil menjaga tiap percakapan tetap tersinkron dalam satu thread di kedua sisi. Klien MCP stdio lain bisa menjalankan <code>zragy-mcp</code> secara mandiri.
 </p>
 
 <p align="center">
-  <a href="https://github.com/zamallrock/zragy/releases/latest"><img src="https://img.shields.io/github/v/release/zamallrock/zragy?label=release&color=6D28D9" alt="Latest release"></a>
+  <a href="https://github.com/zamallrock/zragy/releases/latest"><img src="https://img.shields.io/github/v/release/zamallrock/zragy?label=release&color=6D28D9" alt="Rilis terbaru"></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-std--only-B7410E?logo=rust&logoColor=white" alt="Pure Rust (std-only)"></a>
-  <a href="Cargo.toml"><img src="https://img.shields.io/badge/dependencies-0%20crates-16A34A" alt="Zero external crates"></a>
-  <img src="https://img.shields.io/badge/Desktop%20%2B%20Android-compatible-0E7490" alt="Desktop and Android">
-  <a href="https://zamallrock.github.io/zragy/"><img src="https://img.shields.io/badge/docs-GitHub%20Pages-690AAE?logo=githubpages&logoColor=white" alt="ZRagy Docs"></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/dependencies-0%20crates-16A34A" alt="0 crate eksternal"></a>
+  <img src="https://img.shields.io/badge/Desktop%20%2B%20Android-compatible-0E7490" alt="Desktop dan Android">
+  <a href="https://zamallrock.github.io/zragy/"><img src="https://img.shields.io/badge/docs-GitHub%20Pages-690AAE?logo=githubpages&logoColor=white" alt="Dokumentasi ZRagy"></a>
   <a href="https://glama.ai/mcp/servers/zamallrock/zragy"><img src="https://glama.ai/mcp/servers/zamallrock/zragy/badges/score.svg" alt="Skor MCP Glama"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-FBBF24" alt="Apache 2.0 License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-FBBF24" alt="Lisensi Apache 2.0"></a>
 </p>
 
 ---
 
-## Mengapa ZRagy?
+## Kenapa Pakai ZRagy
 
-<img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/mascot-smirk.webp?v=1.3.9-zr" alt="ZRagy Mascot" align="right" width="112" />
+<img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/mascot-smirk.webp" alt="Maskot ZRagy" align="right" width="112" />
 
-- **Kuota Gemini Web terpisah (`0` token Antigravity):** Gemini Web dan Antigravity memakai kumpulan kuota yang benar-benar terpisah. Chat harian, tanya jawab, pencarian web, dan diskusi dokumen/file berjalan langsung di kuota Gemini Web lewat `zragy-hook` (`/agent` dengan fallback `/app`), sehingga token Antigravity lokal tetap utuh untuk coding, build, dan tes (dan tetap jalan meski kuota Antigravity lokal habis).
-- **Percakapan terikat 1-ke-1 & tersinkron 2 arah (dengan Auto-Handoff):** Setiap chat Antigravity diikat 1-ke-1 ke satu percakapan Gemini Web (`c_xxx`) dengan sinkronisasi delta berpenanda (`last_synced_step_index`). Kedua sisi tetap berada di thread yang sama: tugas coding lokal (`@local`, path file, `git`, `cargo`, slash command bawaan, atau permintaan edit santai) diserahkan ke Antigravity Lokal tanpa perlu mematikan `/zragy-off`, lalu chat biasa berikutnya langsung lanjut di thread Gemini Web yang sama.
-- **Model dinamis sesuai akun, analisis file & multi-akun pribadi:** Menyinkronkan perintah `/zragy-<model>` secara dinamis dari akun Google aktif (Free, Pro, atau Ultra), mendukung upload file multimodal hingga `25 MB` (gambar, PDF, Word/Excel/PowerPoint/ODF/RTF, video, kode), serta memudahkan perpindahan antar akun Google pribadi yang terhubung (dengan fallback opsional saat HTTP `429`).
-- **Clean-room Pure Rust (`std`-only):** Tiga binary native kecil hasil strip (`zragy`, `zragy-hook`, `zragy-mcp`) yang dibangun murni dengan standard library Rust tanpa crate eksternal.
+- **Pakai kuota Gemini Web terpisah (0 token Antigravity):** Gemini Web dan Antigravity punya kuota sendiri-sendiri. Chat biasa, tanya jawab, pencarian web, dan diskusi file langsung lewat `zragy-hook` (`/agent` dengan fallback `/app`), jadi kuota Antigravity lokal tetap utuh untuk edit kode, build, dan tes. Saat kuota lokal habis pun chat biasa tetap jalan.
+- **Satu thread di dua sisi, plus Auto-Handoff:** Tiap chat Antigravity terikat 1-ke-1 ke satu thread Gemini Web (`c_xxx`) dengan sinkronisasi delta `last_synced_step_index`. Kalau pesanmu butuh tool lokal (`@local`, path file, `git`, `cargo`, slash command bawaan, atau minta edit kode), eksekusi langsung pindah ke Antigravity Lokal tanpa perlu `/zragy-off`. Pesan biasa berikutnya balik lagi ke thread Gemini Web yang sama.
+- **Model mengikuti akun, dukung file & multi-akun:** Command `/zragy-<model>` disinkronkan dari akun Google aktif kamu (Free, Pro, atau Ultra). Upload file mendukung gambar, PDF, dokumen Office/ODF/RTF, video, dan kode hingga `25 MB`. Kamu juga bisa menghubungkan beberapa akun pribadi dengan opsi fallback saat HTTP `429`.
+- **Tiga binary Rust kecil:** `zragy`, `zragy-hook`, dan `zragy-mcp` dibangun hanya memakai standard library Rust tanpa dependensi crate luar.
 
 <details>
-<summary><strong>Bukti log engine Antigravity (0 token Antigravity pada chat biasa ZRagy)</strong></summary>
+<summary><strong>Bukti dari log engine Antigravity (0 token lokal pada chat biasa)</strong></summary>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/zero-token-proof.png?v=1.3.9-zr" alt="Bukti log transcript.jsonl Antigravity: 0 token Antigravity pada chat biasa ZRagy vs Auto-Handoff Lokal" width="100%" />
+  <img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/zero-token-proof.png" alt="Bukti log transcript.jsonl Antigravity: 0 token Antigravity pada chat biasa ZRagy vs Auto-Handoff Lokal" width="100%" />
 </p>
 
-- **Chat biasa ZRagy (`0` token Antigravity):** `zragy-hook` berjalan di fase `PreInvocation`, mengirim pesan langsung ke Gemini Web, menyuntikkan balasan lewat `metadata.user_markdown`, lalu mengembalikan `"terminationBehavior": "terminate"` sebelum LLM Antigravity dipanggil (`model: null`, tanpa `PLANNER_RESPONSE`).
-- **Kapan token lokal tetap terpakai:** Hanya saat `@local` / Auto-Handoff (edit file, `git`, terminal) ketika `terminate` bernilai `false`, atau `/zragy-veo` (jembatan ringan `flash_lite` MCP). Pesan obrolan biasa berikutnya langsung kembali ke `0` token Antigravity.
+- Pada chat biasa (`0` token Antigravity), `zragy-hook` menangkap `PreInvocation`, mengirim prompt langsung ke Gemini Web, menampilkan balasan lewat `metadata.user_markdown`, lalu mengembalikan `"terminationBehavior": "terminate"` sebelum LLM Antigravity dipanggil (`model: null`, tanpa `PLANNER_RESPONSE`).
+- Token lokal baru terpakai saat `@local` / Auto-Handoff (edit file, `git`, terminal) dengan `terminate: false`, atau saat memanggil `/zragy-veo` (lewat panggilan MCP `flash_lite`). Pesan biasa berikutnya langsung kembali ke `0` token lokal.
 </details>
 
 ## Instalasi & Login
 
+Plugin hook `PreInvocation` ini dibuat khusus untuk Antigravity Desktop dan Antigravity ZR (Android). Kalau kamu memakai klien MCP lain (Claude Desktop, Cursor, Windsurf), langsung ke bagian [MCP Mandiri (`mcpServers`)](#mcp-mandiri-mcpservers) di Referensi Developer di bawah.
+
 ### Antigravity Desktop (macOS, Linux, Windows)
 
-1. **Instal:**
+1. Pasang plugin:
    ```bash
    agy plugin install https://github.com/zamallrock/zragy
    ```
-2. **Setup:** Di **Windows**, jalankan `/zragy-setup` sekali (atau `scripts\zragy-setup.cmd`) untuk mengunduh `zragy-windows-x86_64.zip` dan mengatur `hooks.json` / `mcp_config.json` agar langsung menjalankan file `.exe` native, lalu restart Antigravity Desktop. Di **macOS / Linux**, `scripts/zragy-run.sh` mengunduh binary native siap pakai secara otomatis (atau mengompilasi lokal bila `cargo` tersedia).
-3. **Login & multi-akun:** Jalankan `/zragy-login` untuk masuk lewat jendela browser terisolasi per akun (loopback CDP, dengan refresh `--headless=new` dan fallback `/zragy-login /path/to/cookies.txt`). Ulangi untuk menambah akun lain, ganti lewat `zragy_account` atau `~/.config/zragy/bin/zragy account use <email>`, dan keluar dengan `/zragy-logout`.
+2. Jalankan setup:
+   - Di **Windows**, jalankan `/zragy-setup` sekali (atau `scripts\zragy-setup.cmd`) untuk mengunduh `zragy-windows-x86_64.zip` dan mengarahkan `hooks.json` / `mcp_config.json` ke binary `.exe` langsung, lalu restart Antigravity Desktop.
+   - Di **macOS / Linux**, `scripts/zragy-run.sh` mengunduh binary prebuilt saat pertama dijalankan (atau build lokal kalau `cargo` tersedia).
+3. Login dan cek status: jalankan `/zragy-login` untuk login di jendela browser terisolasi per akun (loopback CDP, refresh `--headless=new`, fallback `/zragy-login /path/to/cookies.txt`), lalu jalankan `/zragy-status` untuk memastikan akun dan daftar model sudah masuk. Ulangi `/zragy-login` untuk menambah akun pribadi lain, pindah akun lewat `zragy_account` atau `~/.config/zragy/bin/zragy account use <email>`, dan logout dengan `/zragy-logout`.
 
 ### Antigravity ZR (Android)
 
-Paket ARM64 Android dikelola terpisah di [antigravity-android-zr-plugins](https://github.com/zamallrock/antigravity-android-zr-plugins):
+Paket ARM64 Android tersedia di [antigravity-android-zr-plugins](https://github.com/zamallrock/antigravity-android-zr-plugins):
 
-1. Buka **Plugins > Marketplace > Built for Antigravity ZR**, lalu ketuk **Add** pada **ZRagy** (binary ARM64 siap pakai, tanpa root, tanpa unduhan tambahan).
-2. Buka **Settings > Application ZR > ZRagy (Gemini Web)**, lalu ketuk **+ Add Gemini Web Account** untuk login lewat WebView bawaan (kredensial disimpan dengan izin `0600` dan daftar model disinkronkan otomatis; impor `cookies.txt` tersedia sebagai fallback).
-3. Ketuk baris akun untuk berpindah secara instan (titik hijau = aktif, fallback opsional saat HTTP `429`). Opsional: aktifkan **Auto-enable on new chats** (`initialNumSteps <= 3`, tetap menghormati `/zragy-off`).
+1. Buka **Plugins > Marketplace > Built for Antigravity ZR**, lalu ketuk **Add** pada **ZRagy** (ARM64 siap pakai, tanpa root, tanpa unduhan tambahan).
+2. Buka **Settings > Application ZR > ZRagy (Gemini Web)**, lalu ketuk **+ Add Gemini Web Account** untuk login lewat WebView bawaan (file kredensial `0600`, model otomatis sinkron, fallback impor `cookies.txt` juga tersedia).
+3. Ketuk baris akun untuk pindah akun (titik hijau = aktif, fallback HTTP `429` opsional). Aktifkan **Auto-enable on new chats** kalau mau ZRagy langsung aktif di chat baru (`initialNumSteps <= 3`, tetap kalah oleh `/zragy-off`).
 
 ## Cara Kerja Chat & Auto-Handoff
 
-Aktifkan ZRagy sekali per chat dengan `/zragy` (auto-best) atau `/zragy-<model>` (misalnya `/zragy-neon`).
+Aktifkan ZRagy sekali per chat dengan `/zragy` (`auto-best`) atau pilih model spesifik seperti `/zragy-neon`.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/chat-handoff-desktop.png" alt="Chat Desktop ZRagy: Tanpa Handoff vs Dengan Auto-Handoff" width="100%" />
@@ -75,59 +79,60 @@ Aktifkan ZRagy sekali per chat dengan `/zragy` (auto-best) atau `/zragy-<model>`
   <img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/chat-handoff-android.png" alt="Chat Android ZRagy: Tanpa Handoff vs Dengan Auto-Handoff" width="600" />
 </p>
 
-| Penanda Balasan di Chat | Eksekutor | Kuota Terpakai | Status Relay Sesudahnya |
+| Tanda di Balasan Chat | Yang Menjalankan | Kuota Dipakai | Status Relay Sesudahnya |
 | :--- | :--- | :--- | :--- |
-| Diakhiri `> [ZRagy \| model \| /agent \| 0 Antigravity tokens]` | **Gemini Web** | Kuota Gemini Web (`0` token Antigravity) | Tetap **ON** |
-| Diakhiri `> [ZRagy \| banana \| mcp]` atau `> [ZRagy \| veo \| mcp]` | **Gemini Web (MCP)** | Kuota media Gemini Web + jembatan ringan `flash_lite` | Tetap **ON** |
-| Tanpa footer + tool lokal (`@local` / path file / Auto-Handoff) | **Antigravity Lokal** | Kuota Antigravity | Tetap **ON** (chat biasa berikutnya kembali ke Gemini Web) |
-| Tanpa footer setelah `/zragy-off` | **Antigravity Lokal** | Kuota Antigravity | **OFF** (tetap lokal sampai `/zragy` diaktifkan lagi) |
+| Diakhiri `> [ZRagy \| model \| /agent \| 0 Antigravity tokens]` | **Gemini Web** | Gemini Web (`0` token Antigravity) | Tetap **ON** |
+| Diakhiri `> [ZRagy \| banana \| mcp]` atau `> [ZRagy \| veo \| mcp]` | **Gemini Web (MCP)** | Kuota media Gemini Web + panggilan MCP `flash_lite` | Tetap **ON** |
+| Tanpa footer + tool lokal (`@local` / path file / Auto-Handoff) | **Antigravity Lokal** | Antigravity | Tetap **ON** (chat biasa berikutnya balik ke Gemini Web) |
+| Tanpa footer setelah `/zragy-off` | **Antigravity Lokal** | Antigravity | **OFF** (tetap lokal sampai `/zragy` dinyalakan lagi) |
 
-## Slash Commands & Penyimpanan
+## Slash Command & Penyimpanan
 
-### Perintah Inti Relay & Akun
+### Command Inti Relay & Akun
 
-| Perintah | Fungsi |
+| Command | Fungsi |
 | :--- | :--- |
-| `/zragy-setup` | **Khusus Desktop Windows.** Unduh `zragy-windows-x86_64.zip` dan atur hook/MCP `.exe` langsung. |
-| `/zragy-login` | **Khusus Desktop.** Login lewat jendela browser terisolasi (atau path `cookies.txt`) dan sinkronkan model. |
-| `/zragy` | Aktifkan relay Gemini Web dengan `auto-best` (tier tertinggi yang tersedia). |
-| `/zragy-<slug>` | Perintah model dinamis sesuai akun aktif (contoh: `auto`, `helium`, `neon`, `carbon`, `deep-think`, `ultra`). Model yang tidak tersedia dihapus otomatis saat ganti akun. |
-| `@local <prompt>` | Lewati ZRagy untuk satu giliran dan jalankan langsung di Antigravity Lokal sambil menjaga relay tetap ON. |
-| `/zragy-status` | Tampilkan status ON/OFF, `Direct 0-token`, model, akun aktif, dukungan `/agent`, transport terakhir, hitungan harian, ikatan thread, dan delta belum tersinkron (0 token lokal). |
-| `/zragy-doctor` | Jalankan diagnostik lokal ZRagy (manifest, hooks, MCP, binary, izin, budget konteks) dengan 0 token lokal. CLI juga mendukung `zragy doctor --network --json`. |
-| `/zragy-off` | Matikan relay segera dan kembali ke Antigravity lokal (ikatan thread Gemini Web tetap disimpan). |
-| `/zragy-reset` | Hapus ID thread Gemini Web yang terikat dan majukan `last_synced_step_index` agar sesi baru bersih (0 token lokal). |
-| `/zragy-logout` | **Khusus Desktop.** Keluarkan akun aktif (atau `<email>` / `all`), hapus profilnya, beralih ke akun cadangan bila ada, dan sinkronkan ulang model. |
+| `/zragy-setup` | **Khusus Desktop Windows.** Unduh `zragy-windows-x86_64.zip` dan arahkan hook/MCP ke file `.exe`. |
+| `/zragy-login` | **Khusus Desktop.** Login lewat profil browser terisolasi (atau path `cookies.txt`) lalu sinkronkan model. |
+| `/zragy` | Nyalakan relay Gemini Web dengan `auto-best` (tier tertinggi di akun aktif). |
+| `/zragy-<slug>` | Command model sesuai akun aktif (contoh: `auto`, `helium`, `neon`, `carbon`, `deep-think`, `ultra`). Slug lama ikut dibersihkan saat ganti akun. |
+| `@local <prompt>` | Jalankan pesan itu saja di Antigravity Lokal; relay tetap ON. |
+| `/zragy-status` | Cek status ON/OFF, `Direct 0-token`, model, akun aktif, dukungan `/agent`, transport terakhir, hitungan harian, thread terikat, dan delta yang belum disinkron (0 token lokal). |
+| `/zragy-doctor [--network]` | Cek kondisi instalasi (manifest, hook, MCP, binary, izin file, context budget) pada 0 token lokal; tambah `--network` untuk tes sesi live. Di CLI tersedia juga `--json`. |
+| `/zragy-off` | Matikan relay dan balik ke Antigravity lokal (ikatan thread Gemini Web tetap disimpan). |
+| `/zragy-reset` | Lepas ID thread Gemini Web yang terikat dan majukan `last_synced_step_index` untuk mulai sesi bersih (0 token lokal). |
+| `/zragy-logout` | **Khusus Desktop.** Logout akun aktif (atau `<email>` / `all`), hapus profil browser-nya, pindah ke akun cadangan kalau ada, lalu sinkron ulang model. |
 
-### Perintah Media Opsional
+### Command Media Opsional
 
-Fitur tambahan ini bersifat opsional dan hanya aktif bila kamu memanggilnya secara eksplisit:
+Fitur ini cuma jalan kalau kamu memanggilnya sendiri:
 
-- `/zragy-banana`: buat/edit gambar opsional lewat Gemini Web (`FEATURE_MODE_IMAGE_GENERATION = 14`, preview langsung 0-token di chat).
-- `/zragy-veo` (alias `/zragy-video`): buat video `720p` MP4 opsional lewat Gemini Web (`FEATURE_MODE_VIDEO_GENERATION = 11`, poster + tautan preview).
-- `/zragy save` (`1..N` atau `all`): salin media preview opsional dari `~/.config/zragy/cache/previews/` ke `Pictures/ZRagy/` atau `Movies/ZRagy/` (0 token lokal).
+- `/zragy-banana`: bikin atau edit gambar lewat Gemini Web (`FEATURE_MODE_IMAGE_GENERATION = 14`, preview langsung 0-token di chat).
+- `/zragy-veo`: bikin video `720p` MP4 lewat Gemini Web (`FEATURE_MODE_VIDEO_GENERATION = 11`, poster + tautan preview). Di CLI, `zragy veo` maupun `zragy video` keduanya bisa dipakai.
+- `/zragy save` (`1..N` atau `all`): salin preview dari `~/.config/zragy/cache/previews/` ke `Pictures/ZRagy/` atau `Movies/ZRagy/` (0 token lokal).
 
 ### Lokasi Penyimpanan
 
 | Data | Path Desktop | Path Android |
 | :--- | :--- | :--- |
 | Konfigurasi, akun, ikatan relay | `~/.config/zragy/` | `$HOME/.config/zragy/` |
-| Profil browser Desktop | `~/.config/zragy/profiles/<email>/` | Tidak berlaku (Android memakai WebView) |
+| Profil browser Desktop | `~/.config/zragy/profiles/<email>/` | Tidak ada (Android pakai WebView) |
 | Cache preview opsional (maks 40 file) | `~/.config/zragy/cache/previews/` | `$HOME/.config/zragy/cache/previews/` |
-| Gambar opsional tersimpan (`/zragy save`) | `~/Pictures/ZRagy/` | `/storage/emulated/0/Pictures/ZRagy/` |
-| Video opsional tersimpan (`/zragy save`) | `~/Movies/ZRagy/` | `/storage/emulated/0/Movies/ZRagy/` |
+| Gambar tersimpan (`/zragy save`) | `~/Pictures/ZRagy/` | `/storage/emulated/0/Pictures/ZRagy/` |
+| Video tersimpan (`/zragy save`) | `~/Movies/ZRagy/` | `/storage/emulated/0/Movies/ZRagy/` |
 
 ## Keamanan & Pemecahan Masalah
 
-- **Riwayat Gemini Web:** Prompt, file yang diunggah, dan media yang dihasilkan saat ZRagy aktif tersimpan di riwayat Gemini Web akun Google kamu (`https://gemini.google.com/app`) sesuai pengaturan Aktivitas Aplikasi Gemini. Hindari mengirim rahasia penting.
-- **Proteksi upload & unduhan:** `upload_file` memeriksa symlink dan memblokir file sensitif (`.env`, `.netrc`, `hosts.yml`, `cookies.txt`, `.keystore`, `.jks`, `.pem`, `.key`, `.pass`, `.kdbx`, `~/.config/zragy/`, `~/.ssh/`, `~/.keys/`). Unduhan media hanya mengizinkan domain `https://` Google terverifikasi dengan redirect HTTPS saja (`max-redirs = 5`) dan cookie minimal.
-- **Keamanan kredensial & catatan sesi:** Direktori memakai izin `0700` dan file `0600` (penulisan atomik, proteksi symlink), cookie dikirim ke `curl` hanya melalui stdin (`--config -`), dan ZRagy memanfaatkan sesi pribadi Gemini Web (dengan refresh `RotateCookies`) bukan API berbayar. Patuhi Ketentuan Layanan Google, jangan pernah commit `~/.config/zragy/accounts/`, dan baca bagian [Disclaimer](#disclaimer) di bawah sebelum digunakan.
-- **Perbaikan cepat:**
+- **Redaksi secret sebelum kirim:** Sebelum menyinkronkan `prior_context` atau `local_context` ke Gemini Web, `zragy-hook` otomatis menyensor blok private key PEM, token berawalan (`ghp_`, `AIza`, `ya29.`, `sk-`, `Bearer`), cookie sesi Google, dan pasangan `key=value` yang sensitif.
+- **Isolasi ketat lintas akun:** Saat ganti akun (manual maupun saat failover HTTP `429`), ZRagy membuka thread baru di akun tujuan tanpa membawa konteks atau riwayat dari akun sebelumnya.
+- **Blokir upload & batas unduhan:** `upload_file` memeriksa symlink dan menolak file kredensial Unix maupun Windows (`.env*`, `.netrc`, `_netrc`, `.git-credentials`, `.npmrc`, `.pypirc`, `hosts.yml`, `cookies*`, `Login Data`, `Local State`, `NTUSER.DAT`, `keychain.db`, `.gemini/config/config.json`, `.docker/config.json`, `.cargo/credentials*`, `credentials*`, `secrets.*`, `service-account.json`, `token.json`, `.keystore`, `.jks`, `.p12`, `.pfx`, `.p8`, `.pem`, `.key`, `.ovpn`, `.pass`, `.kdbx`, serta direktori `~/.config/zragy/`, `~/.ssh/`, dan `~/.keys/`). Unduhan media hanya menerima domain `https://` Google yang terverifikasi, redirect HTTPS saja (`max-redirs = 5`), dan cookie minimal.
+- **Kredensial & riwayat Gemini Web:** Folder memakai izin `0700` dan file `0600` (tulis atomik, cek symlink). Cookie dikirim ke `curl` lewat stdin (`--config -`), dan sesi diperbarui via `RotateCookies`. Prompt serta file yang kamu kirim saat ZRagy aktif tersimpan di riwayat Gemini Web akun Google kamu (`https://gemini.google.com/app`), jadi hindari mengirim rahasia dan jangan pernah commit `~/.config/zragy/accounts/`. Baca [Disclaimer](#disclaimer) sebelum dipakai.
+- **Solusi masalah umum:**
   - *Daftar model tidak sesuai akun aktif:* Jalankan `zragy sync` atau `zragy sync-skills` (atau ketuk baris akun di Settings Android).
-  - *Balasan error generik HTTP 200 dari Gemini Web:* ZRagy otomatis mengulang 1 kali (ke Nano Banana 3 untuk prompt gambar tanpa menimpa thread teks utama, atau ke `/app` untuk prompt non-gambar).
-  - *Error sesi atau HTTP 403:* Segarkan sesi lewat `/zragy-login` (Desktop) atau login ulang WebView (Android).
-  - *Video Veo opsional masih `pending`:* Jalankan `zragy veo-fetch <conversation_id>` (atau panggil `zragy_generate_video` dengan `conversation_id`).
-  - *Auto Mode aktif di chat yang tidak diinginkan:* Jalankan `/zragy-off` di chat itu (mengunci `explicit_off = true`) atau matikan Auto Mode di Settings.
+  - *Balasan error generik HTTP 200 dari Gemini Web:* ZRagy otomatis coba ulang 1 kali (mengarahkan prompt gambar ke Nano Banana 3 tanpa menimpa thread teks utama, atau fallback ke `/app`).
+  - *Sesi habis atau HTTP 403:* Login ulang lewat `/zragy-login` (Desktop) atau WebView (Android), atau jalankan `zragy refresh-cookies`.
+  - *Video Veo masih `pending`:* Jalankan `zragy veo-fetch <conversation_id>` (atau panggil `zragy_generate_video` dengan `conversation_id`).
+  - *Auto-enable aktif di chat yang tidak diinginkan:* Ketik `/zragy-off` di chat itu (`explicit_off = true`) atau matikan Auto-enable di Settings.
 
 <details>
 <summary><strong>Referensi Developer: Binary, 9 MCP Tools, CLI & Build dari Source</strong></summary>
@@ -136,27 +141,27 @@ Fitur tambahan ini bersifat opsional dan hanya aktif bila kamu memanggilnya seca
 
 | Binary | Peran |
 | :--- | :--- |
-| `zragy` | CLI untuk status, sinkronisasi model/skill, chat, riwayat, konfigurasi, akun, dan utilitas media opsional. |
-| `zragy-hook` | Hook `PreInvocation` (timeout `180s`) yang mengeluarkan protojson ketat dengan debounce `invocationNum == 0`, pengaman subagent/wakeup, relay langsung 0-token (`ZRAGY_HOOK_DIRECT=0` menonaktifkan mode langsung), Hybrid Auto-Handoff, sinkronisasi delta 2 arah, dan perintah lokal 0-token. |
-| `zragy-mcp` | Server stdio MCP JSON-RPC 2.0 dengan 9 tool. |
+| `zragy` | CLI untuk status, doctor, sinkron model/skill, chat, riwayat, konfigurasi, akun, dan media. |
+| `zragy-hook` | Hook `PreInvocation` (timeout `180s`) dengan output protojson ketat, debounce `invocationNum == 0`, guard subagent/wakeup, relay 0-token langsung (`ZRAGY_HOOK_DIRECT=0` mematikannya), Auto-Handoff, sinkron delta, dan command lokal. |
+| `zragy-mcp` | Server MCP stdio JSON-RPC 2.0 dengan 9 tool. |
 
 ### MCP Tools (9)
 
 | Tool | Fungsi |
 | :--- | :--- |
-| `zragy_relay_chat` | Chat, pencarian web, atau upload Vision/file multimodal (`files: [...]`) dengan `feature_mode` opsional dan failover `429`. |
+| `zragy_relay_chat` | Chat, pencarian web, atau upload file multimodal (`files: [...]`) dengan `feature_mode` opsional dan failover `429`. |
 | `zragy_history` | Daftar (`list`), baca (`read`), atau ikat (`bind`) percakapan `c_xxx` Gemini Web. |
-| `zragy_model` | Daftar (`list`), atur default (`set`), atau sinkronkan model dan skill dinamis (`sync`). |
+| `zragy_model` | Daftar (`list`), set default (`set`), atau sinkron model dan slash skill dinamis (`sync`). |
 | `zragy_account` | Daftar (`list`), pindah (`use`), hapus (`remove`), atau login Desktop (`login`, `cookies_path` opsional). |
-| `zragy_status` | Kembalikan ringkasan status JSON untuk sesi aktif (kirim `doctor: true` dan opsional `network: true` untuk diagnostik). |
-| `zragy_task_start` | Jalankan kueri Gemini Web mandiri tanpa mengubah status relay chat aktif. |
+| `zragy_status` | Ringkasan status sesi dalam JSON (kirim `doctor: true` dan `network: true` opsional untuk diagnostik). |
+| `zragy_task_start` | Jalankan kueri Gemini Web terpisah tanpa mengubah status relay chat aktif. |
 | `zragy_task_status` | Cek metadata ikatan untuk session key mandiri. |
-| `zragy_generate_image` | Buat/edit gambar opsional **Nano Banana 3** (`prompt`, `aspect_ratio`, `files`, `session_key`). |
-| `zragy_generate_video` | Buat video opsional **Google Veo** (`prompt`, `files`, `conversation_id`, `wait_secs`). |
+| `zragy_generate_image` | Bikin/edit gambar opsional Nano Banana 3 (`prompt`, `aspect_ratio`, `files`, `session_key`). |
+| `zragy_generate_video` | Bikin video opsional Google Veo (`prompt`, `files`, `conversation_id`, `wait_secs`). |
 
-### Pengaturan MCP Mandiri (`mcpServers`)
+### MCP Mandiri (`mcpServers`)
 
-Antigravity memasang `mcp_config.json` secara otomatis melalui `agy plugin install`. Untuk menghubungkan `zragy-mcp` langsung dari klien MCP stdio lain (Claude Desktop, Cursor, Windsurf, atau host kustom), arahkan ke binary native (atau image Docker dari `Dockerfile` di root repo) setelah login sekali lewat `zragy login`:
+Antigravity otomatis mengatur `mcp_config.json` saat `agy plugin install`. Kalau mau menghubungkan `zragy-mcp` dari Claude Desktop, Cursor, Windsurf, atau host MCP stdio lain, login dulu sekali lewat `zragy login`, lalu arahkan config ke binary native (atau image dari `Dockerfile` di root repo):
 
 ```json
 {
@@ -169,7 +174,7 @@ Antigravity memasang `mcp_config.json` secara otomatis melalui `agy plugin insta
 }
 ```
 
-Variabel lingkungan opsional: `ZRAGY_HOME` (ubah direktori default `~/.config/zragy`), `ZRAGY_BROWSER` (path Chromium kustom untuk login Desktop), `ZRAGY_MEDIA_DIR` / `ZRAGY_VIDEO_DIR` (lokasi simpan media kustom), dan `ZRAGY_HOOK_DIRECT=0` (matikan mode hook 0-token langsung saat dipakai di Antigravity).
+Environment variable opsional: `ZRAGY_HOME` (ubah `~/.config/zragy`), `ZRAGY_BROWSER` (path Chromium kustom untuk login Desktop), `ZRAGY_MEDIA_DIR` / `ZRAGY_VIDEO_DIR` (folder simpan media kustom), dan `ZRAGY_HOOK_DIRECT=0` (matikan mode hook 0-token langsung di Antigravity).
 
 ### Referensi CLI
 
@@ -179,10 +184,12 @@ zragy status
 zragy doctor [--network] [--json]
 zragy login
 zragy login --cookies /path/to/cookies.txt --email you@gmail.com
+zragy logout [<email>|all]
+zragy refresh-cookies
 zragy sync
 zragy sync-skills
 
-# Chat dan analisis file multimodal
+# Chat dan analisis file
 zragy chat "Jelaskan cara kerja async Rust"
 zragy chat --file /path/to/photo.png "Jelaskan gambar ini"
 
@@ -198,7 +205,7 @@ zragy account import-cookies /path/to/cookies.txt --email you@gmail.com
 
 # Utilitas media opsional
 zragy banana "Emblem neon ungu minimalis"
-zragy veo "Logo neon ungu berputar perlahan di ruang angkasa"
+zragy veo "Logo neon ungu berputar perlahan di ruang angkasa"   # alias: zragy video
 zragy veo-fetch c_xxxxxxxxxxxxxxxx --wait 60
 zragy save latest all
 ```
@@ -225,7 +232,7 @@ Tambahkan `--stage dist/zragy-plugin` ke `pack_plugin.py` untuk instalasi offlin
   <img width="380" height="200" src="https://glama.ai/mcp/servers/zamallrock/zragy/badge" alt="Server MCP ZRagy" />
 </a>
 
-Lihat skema tool, skor kualitas otomatis, atau inspeksi server `zragy-mcp` di [Glama](https://glama.ai/mcp/servers/zamallrock/zragy).
+Lihat skema tool, cek kualitas live, dan metadata server di [Glama](https://glama.ai/mcp/servers/zamallrock/zragy).
 
 ## Disclaimer
 

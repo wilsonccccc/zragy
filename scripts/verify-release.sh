@@ -339,26 +339,41 @@ ml = re.search(r'name\s*=\s*"zragy"\s+version\s*=\s*"([^"]+)"', cargo_lock)
 if not ml or ml.group(1) != ver:
     fail(f"zragy/Cargo.lock version={ml.group(1) if ml else None} != {ver}")
 
-# zragy/README.md dynamic release badge & asset cache-bust
+# zragy/README.md evergreen checks (dynamic release badge, no hardcoded -zr versions)
 readme = read_text(os.path.join(repo_dir, "README.md"))
-if "img.shields.io/github/v/release/zamallrock/zragy" not in readme or f"?v={ver}" not in readme:
-    fail(f"zragy/README.md missing dynamic release badge or ?v={ver}")
+if (
+    "img.shields.io/github/v/release/zamallrock/zragy" not in readme
+    or "https://github.com/zamallrock/zragy/releases/latest" not in readme
+):
+    fail("zragy/README.md missing dynamic release badge or releases/latest link")
+if re.search(r"\bv?\d+\.\d+\.\d+-zr\b", readme):
+    fail("zragy/README.md must not contain hardcoded ZRagy version strings")
 
-# zragy/README.id.md dynamic release badge & asset cache-bust
+# zragy/README.id.md evergreen checks (dynamic release badge, no hardcoded -zr versions)
 readme_id_path = os.path.join(repo_dir, "README.id.md")
 if not os.path.isfile(readme_id_path):
     fail("zragy/README.id.md is missing")
 readme_id = read_text(readme_id_path)
-if "img.shields.io/github/v/release/zamallrock/zragy" not in readme_id or f"?v={ver}" not in readme_id:
-    fail(f"zragy/README.id.md missing dynamic release badge or ?v={ver}")
+if (
+    "img.shields.io/github/v/release/zamallrock/zragy" not in readme_id
+    or "https://github.com/zamallrock/zragy/releases/latest" not in readme_id
+):
+    fail("zragy/README.id.md missing dynamic release badge or releases/latest link")
+if re.search(r"\bv?\d+\.\d+\.\d+-zr\b", readme_id):
+    fail("zragy/README.id.md must not contain hardcoded ZRagy version strings")
 
-# zragy/docs/index.html (GitHub Pages)
+# zragy/docs/index.html (GitHub Pages) evergreen checks
 docs_html_path = os.path.join(repo_dir, "docs", "index.html")
 if not os.path.isfile(docs_html_path):
     fail("zragy/docs/index.html is missing")
 docs_html = read_text(docs_html_path)
-if f'"softwareVersion": "{ver}"' not in docs_html or f"releases/tag/v{ver}" not in docs_html:
-    fail(f"zragy/docs/index.html missing softwareVersion or releases/tag/v{ver}")
+if (
+    "https://github.com/zamallrock/zragy/releases/latest" not in docs_html
+    or "https://api.github.com/repos/zamallrock/zragy/releases/latest" not in docs_html
+):
+    fail("zragy/docs/index.html missing releases/latest fallback or live API URL")
+if re.search(r"\bv?\d+\.\d+\.\d+-zr\b", docs_html):
+    fail("zragy/docs/index.html must not contain hardcoded ZRagy version strings")
 
 # zragy/scripts/zragy-setup.cmd
 setup_cmd = read_text(os.path.join(repo_dir, "scripts", "zragy-setup.cmd"))

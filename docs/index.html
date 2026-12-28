@@ -4,33 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-site-verification" content="GpfLv_-wKhBG91g-4gqEudFKKxzJDTtD6Lw4PPnYwJw" />
-  <title>ZRagy v1.3.9-zr | Separate Gemini Web Quota (0 Antigravity Tokens) &amp; MCP Server</title>
+  <title>ZRagy | Separate Gemini Web Quota (0 Local Tokens) &amp; MCP Server</title>
   <link rel="icon" type="image/svg+xml" href="images/zr-signature-logo.svg">
-  <meta name="description" content="ZRagy is a clean-room Pure Rust (std-only, zero external crates) plugin and stdio MCP server for Antigravity Desktop, Antigravity ZR (Android), and MCP clients. Route daily chat to Gemini Web at 0 Antigravity tokens with 1-to-1 bound, 2-way synced conversations.">
+  <meta name="description" content="ZRagy is a Pure Rust (std-only, zero external crates) plugin and stdio MCP server for Antigravity Desktop, Antigravity ZR (Android), and MCP clients. Send everyday chat to your separate Gemini Web quota with 1-to-1 bound threads.">
   <link rel="canonical" href="https://zamallrock.github.io/zragy/">
-  <meta property="og:title" content="ZRagy v1.3.9-zr | Separate Gemini Web Quota (0 Antigravity Tokens)">
-  <meta property="og:description" content="Clean-room Pure Rust plugin and stdio MCP server (Glama 100%, TDQS A) for Antigravity Desktop and Antigravity ZR (Android ARM64). 1-to-1 bound conversations, Auto-Handoff, and 0 local tokens for daily chat.">
+  <meta property="og:title" content="ZRagy | Separate Gemini Web Quota (0 Local Tokens)">
+  <meta property="og:description" content="Pure Rust (std-only) plugin and stdio MCP server for Antigravity Desktop and Antigravity ZR (Android). 1-to-1 bound Gemini Web threads, Auto-Handoff, and 0 local tokens on direct chat.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://zamallrock.github.io/zragy/">
   <meta property="og:image" content="https://zamallrock.github.io/zragy/zragy-social-preview.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="ZRagy v1.3.9-zr | Separate Gemini Web Quota (0 Antigravity Tokens)">
-  <meta name="twitter:description" content="Pure Rust plugin and stdio MCP server (Glama 100%, TDQS A) for Antigravity Desktop and Android ZR. 1-to-1 bound Gemini Web conversations, Auto-Handoff, dynamic models, and personal multi-account switching.">
+  <meta name="twitter:title" content="ZRagy | Separate Gemini Web Quota (0 Local Tokens)">
+  <meta name="twitter:description" content="Pure Rust (std-only) plugin and stdio MCP server for Antigravity Desktop and Android ZR. Bound Gemini Web threads, Auto-Handoff, dynamic models, and multi-account switching.">
   <meta name="twitter:image" content="https://zamallrock.github.io/zragy/zragy-social-preview.png">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "ZRagy",
-    "softwareVersion": "1.3.9-zr",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "Windows, macOS, Linux, Android",
     "license": "https://www.apache.org/licenses/LICENSE-2.0",
-    "description": "Clean-room Pure Rust (std-only) plugin and stdio MCP server connecting a separate Gemini Web quota to Antigravity Desktop, Antigravity ZR (Android), and standalone MCP clients with 0 Antigravity tokens on direct chat turns.",
+    "description": "Pure Rust (std-only) plugin and stdio MCP server connecting a separate Gemini Web quota to Antigravity Desktop, Antigravity ZR (Android), and standalone MCP clients with 0 Antigravity tokens on direct chat turns.",
     "url": "https://zamallrock.github.io/zragy/",
     "sameAs": "https://glama.ai/mcp/servers/zamallrock/zragy",
     "codeRepository": "https://github.com/zamallrock/zragy",
-    "downloadUrl": "https://github.com/zamallrock/zragy/releases/tag/v1.3.9-zr",
+    "downloadUrl": "https://github.com/zamallrock/zragy/releases/latest",
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -223,6 +222,10 @@
       padding: 2px 9px;
       border-radius: 999px;
       white-space: nowrap;
+    }
+
+    .ver-pill[hidden] {
+      display: none;
     }
 
     .nav-links {
@@ -1109,13 +1112,14 @@
     <div class="container topbar-inner">
       <a class="brand" href="#top" aria-label="ZRagy Home">
         <img src="images/logo.png" alt="ZRagy" width="512" height="229" fetchpriority="high">
-        <span id="zragy-ver-pill" class="ver-pill">v1.3.9-zr</span>
+        <span id="zragy-ver-pill" class="ver-pill" hidden></span>
       </a>
       <nav class="nav-links" aria-label="Page sections">
-        <a href="#why" data-en="Why ZRagy" data-id="Mengapa ZRagy">Why ZRagy</a>
+        <a href="#why" data-en="Why ZRagy" data-id="Kenapa ZRagy">Why ZRagy</a>
         <a href="#workflow" data-en="Chat &amp; Handoff" data-id="Chat &amp; Handoff">Chat &amp; Handoff</a>
-        <a href="#install" data-en="Install &amp; MCP" data-id="Instal &amp; MCP">Install &amp; MCP</a>
-        <a href="#commands" data-en="Commands" data-id="Perintah">Commands</a>
+        <a href="#install" data-en="Install &amp; MCP" data-id="Instalasi &amp; MCP">Install &amp; MCP</a>
+        <a href="#commands" data-en="Commands" data-id="Command">Commands</a>
+        <a href="#security" data-en="Security" data-id="Keamanan">Security</a>
       </nav>
       <div class="nav-right">
         <div class="lang-toggle" role="group" aria-label="Language">
@@ -1130,53 +1134,53 @@
   <main id="main-content" class="container">
     <section id="top" class="hero">
       <div class="hero-mascot" aria-hidden="true"></div>
-      <p class="hero-platform" data-en="Antigravity Desktop &middot; Antigravity ZR (Android) &middot; Standalone MCP" data-id="Antigravity Desktop &middot; Antigravity ZR (Android) &middot; Standalone MCP">Antigravity Desktop &middot; Antigravity ZR (Android) &middot; Standalone MCP</p>
+      <p class="hero-platform" data-en="Antigravity Desktop &middot; Antigravity ZR (Android) &middot; Standalone MCP" data-id="Antigravity Desktop &middot; Antigravity ZR (Android) &middot; MCP Mandiri">Antigravity Desktop &middot; Antigravity ZR (Android) &middot; Standalone MCP</p>
       <h1 data-en="Use Your Separate Gemini Web Quota in Antigravity with <span class='accent-text'>0 Local Tokens</span>" data-id="Pakai Kuota Gemini Web Terpisah di Antigravity dengan <span class='accent-text'>0 Token Lokal</span>">Use Your Separate Gemini Web Quota in Antigravity with <span class="accent-text">0 Local Tokens</span></h1>
-      <p class="hero-sub" data-en="Clean-room Pure Rust (std-only, zero external crates) plugin and stdio MCP server. Route daily chat, web research, and file discussions to Gemini Web while keeping each thread bound 1-to-1 with automatic local handoff." data-id="Plugin dan server MCP stdio clean-room Pure Rust (std-only, tanpa crate eksternal). Arahkan obrolan harian, riset web, dan diskusi file ke Gemini Web sambil menjaga setiap thread terikat 1-ke-1 dengan handoff lokal otomatis.">Clean-room Pure Rust (std-only, zero external crates) plugin and stdio MCP server. Route daily chat, web research, and file discussions to Gemini Web while keeping each thread bound 1-to-1 with automatic local handoff.</p>
+      <p class="hero-sub" data-en="Pure Rust (std-only, zero external crates) plugin and stdio MCP server. Run everyday chat, web lookups, and file discussions on Gemini Web while keeping each thread synced 1-to-1 with local coding." data-id="Plugin dan server MCP stdio Pure Rust (std-only, 0 crate eksternal). Jalankan chat harian, pencarian web, dan diskusi file lewat Gemini Web dengan satu thread yang tetap tersinkron ke coding lokal.">Pure Rust (std-only, zero external crates) plugin and stdio MCP server. Run everyday chat, web lookups, and file discussions on Gemini Web while keeping each thread synced 1-to-1 with local coding.</p>
 
       <div class="cta-row">
-        <a id="zragy-dl-btn" class="btn btn-primary" href="https://github.com/zamallrock/zragy/releases/tag/v1.3.9-zr" target="_blank" rel="noopener" data-en="Download v1.3.9-zr (Desktop)" data-id="Unduh v1.3.9-zr (Desktop)">Download v1.3.9-zr (Desktop)</a>
-        <a class="btn btn-secondary" href="https://glama.ai/mcp/servers/zamallrock/zragy" target="_blank" rel="noopener" data-en="Inspect on Glama MCP (100%)" data-id="Lihat di Glama MCP (100%)">Inspect on Glama MCP (100%)</a>
+        <a id="zragy-dl-btn" class="btn btn-primary" href="https://github.com/zamallrock/zragy/releases/latest" target="_blank" rel="noopener" data-en="Download Latest (Desktop)" data-id="Unduh Rilis Terbaru (Desktop)">Download Latest (Desktop)</a>
+        <a class="btn btn-secondary" href="https://glama.ai/mcp/servers/zamallrock/zragy" target="_blank" rel="noopener" data-en="View on Glama MCP" data-id="Lihat di Glama MCP">View on Glama MCP</a>
         <a class="btn btn-secondary" href="https://zamallrock.github.io/antigravity-android-zr/" target="_blank" rel="noopener" data-en="Antigravity ZR (Android)" data-id="Antigravity ZR (Android)">Antigravity ZR (Android)</a>
       </div>
 
       <div class="spec-strip">
         <div class="spec-item">
-          <div class="spec-val highlight">0 Local Tokens</div>
+          <div class="spec-val highlight" data-en="0 Local Tokens" data-id="0 Token Lokal">0 Local Tokens</div>
           <div class="spec-lbl" data-en="Direct Gemini Web turns via PreInvocation hook" data-id="Chat biasa Gemini Web via hook PreInvocation">Direct Gemini Web turns via PreInvocation hook</div>
         </div>
         <div class="spec-item">
-          <div class="spec-val">1-to-1 Sync</div>
-          <div class="spec-lbl" data-en="Bound c_xxx thread + 2-way Auto-Handoff" data-id="Thread c_xxx terikat + Auto-Handoff 2 arah">Bound c_xxx thread + 2-way Auto-Handoff</div>
+          <div class="spec-val" data-en="1-to-1 Sync" data-id="Sinkron 1-ke-1">1-to-1 Sync</div>
+          <div class="spec-lbl" data-en="Bound c_xxx thread + Auto-Handoff" data-id="Thread c_xxx terikat + Auto-Handoff">Bound c_xxx thread + Auto-Handoff</div>
         </div>
         <div class="spec-item">
-          <div class="spec-val">0 Crates</div>
-          <div class="spec-lbl" data-en="Pure Rust std-only (3 native binaries)" data-id="Pure Rust std-only (3 biner native)">Pure Rust std-only (3 native binaries)</div>
+          <div class="spec-val" data-en="0 Crates" data-id="0 Crate">0 Crates</div>
+          <div class="spec-lbl" data-en="Pure Rust std-only (3 native binaries)" data-id="Pure Rust std-only (3 binary native)">Pure Rust std-only (3 native binaries)</div>
         </div>
         <div class="spec-item">
-          <div class="spec-val">Glama 100%</div>
-          <div class="spec-lbl" data-en="TDQS A (4.0/5.0) across 9 MCP tools" data-id="TDQS A (4.0/5.0) pada 9 tool MCP">TDQS A (4.0/5.0) across 9 MCP tools</div>
+          <div class="spec-val" data-en="9 MCP Tools" data-id="9 Tool MCP">9 MCP Tools</div>
+          <div class="spec-lbl" data-en="stdio JSON-RPC 2.0 + Antigravity hooks" data-id="stdio JSON-RPC 2.0 + hook Antigravity">stdio JSON-RPC 2.0 + Antigravity hooks</div>
         </div>
       </div>
     </section>
 
     <section id="why">
       <div class="section-head">
-        <h2 class="section-title" data-en="Why ZRagy?" data-id="Mengapa ZRagy?">Why ZRagy?</h2>
-        <p class="section-sub" data-en="Gemini Web and Antigravity use separate quota pools. ZRagy bridges both so everyday chat never drains your local coding quota." data-id="Gemini Web dan Antigravity memakai pool kuota terpisah. ZRagy menjembatani keduanya agar obrolan harian tidak menguras kuota coding lokal.">Gemini Web and Antigravity use separate quota pools. ZRagy bridges both so everyday chat never drains your local coding quota.</p>
+        <h2 class="section-title" data-en="Why ZRagy" data-id="Kenapa Pakai ZRagy">Why ZRagy</h2>
+        <p class="section-sub" data-en="Gemini Web and Antigravity track separate quotas. Keep everyday chat off your local coding quota." data-id="Gemini Web dan Antigravity punya kuota sendiri-sendiri. Chat biasa tidak perlu menguras kuota coding lokal.">Gemini Web and Antigravity track separate quotas. Keep everyday chat off your local coding quota.</p>
       </div>
 
       <article class="lead-feature">
-        <h3 data-en="Separate Gemini Web Quota (0 Antigravity Tokens on Direct Turns)" data-id="Kuota Gemini Web Terpisah (0 Token Antigravity untuk Chat Biasa)">Separate Gemini Web Quota (0 Antigravity Tokens on Direct Turns)</h3>
-        <p data-en="Daily chat, Q&amp;A, web grounding, and document discussions are handled directly in <code>zragy-hook</code> (<code>/agent</code> with <code>/app</code> fallback) before Antigravity invokes its local LLM. Your local quota stays reserved for file edits, builds, and tests, and ZRagy keeps answering even when local quota runs out." data-id="Chat harian, tanya jawab, pencarian web, dan diskusi dokumen ditangani langsung di <code>zragy-hook</code> (<code>/agent</code> dengan fallback <code>/app</code>) sebelum LLM lokal Antigravity dipanggil. Kuota lokal tetap utuh untuk edit file, build, dan tes, dan ZRagy tetap jalan meski kuota lokal habis.">Daily chat, Q&amp;A, web grounding, and document discussions are handled directly in <code>zragy-hook</code> (<code>/agent</code> with <code>/app</code> fallback) before Antigravity invokes its local LLM. Your local quota stays reserved for file edits, builds, and tests, and ZRagy keeps answering even when local quota runs out.</p>
+        <h3 data-en="Separate Gemini Web Quota (0 Antigravity Tokens on Direct Turns)" data-id="Kuota Gemini Web Terpisah (0 Token Lokal di Chat Biasa)">Separate Gemini Web Quota (0 Antigravity Tokens on Direct Turns)</h3>
+        <p data-en="Regular chat, Q&amp;A, web lookups, and document discussions run directly inside <code>zragy-hook</code> (<code>/agent</code> with <code>/app</code> fallback) before Antigravity calls its local LLM. Your local quota stays free for edits, builds, and tests, and chat keeps working even if local quota hits zero." data-id="Chat biasa, tanya jawab, pencarian web, dan diskusi file langsung ditangani <code>zragy-hook</code> (<code>/agent</code> dengan fallback <code>/app</code>) sebelum LLM lokal Antigravity dipanggil. Kuota lokal tetap utuh untuk edit kode, build, dan tes. Saat kuota lokal habis pun chat biasa tetap jalan.">Regular chat, Q&amp;A, web lookups, and document discussions run directly inside <code>zragy-hook</code> (<code>/agent</code> with <code>/app</code> fallback) before Antigravity calls its local LLM. Your local quota stays free for edits, builds, and tests, and chat keeps working even if local quota hits zero.</p>
 
         <details class="proof-box">
-          <summary data-en="Proof from Antigravity engine log (0 Antigravity tokens on direct ZRagy turns)" data-id="Bukti log engine Antigravity (0 token Antigravity pada chat biasa ZRagy)">Proof from Antigravity engine log (0 Antigravity tokens on direct ZRagy turns)</summary>
+          <summary data-en="Proof from Antigravity engine log (0 local tokens on direct turns)" data-id="Bukti dari log engine Antigravity (0 token lokal di chat biasa)">Proof from Antigravity engine log (0 local tokens on direct turns)</summary>
           <div class="proof-body">
             <img src="images/zero-token-proof.png" alt="Sanitized Antigravity transcript.jsonl proof showing 0 Antigravity tokens on direct ZRagy turns versus Local Auto-Handoff" width="1200" height="994" loading="lazy">
             <ul>
-              <li data-en="<strong>Direct ZRagy turns (0 tokens):</strong> <code>zragy-hook</code> runs on <code>PreInvocation</code>, sends the prompt straight to Gemini Web, injects the reply via <code>metadata.user_markdown</code>, and returns <code>terminationBehavior: &quot;terminate&quot;</code> before Antigravity invokes its LLM (<code>model: null</code>, no <code>PLANNER_RESPONSE</code>)." data-id="<strong>Chat biasa ZRagy (0 token):</strong> <code>zragy-hook</code> berjalan di fase <code>PreInvocation</code>, mengirim pesan ke Gemini Web, menyuntikkan balasan via <code>metadata.user_markdown</code>, lalu mengembalikan <code>terminationBehavior: &quot;terminate&quot;</code> sebelum LLM Antigravity dipanggil (<code>model: null</code>, tanpa <code>PLANNER_RESPONSE</code>)."><strong>Direct ZRagy turns (0 tokens):</strong> <code>zragy-hook</code> runs on <code>PreInvocation</code>, sends the prompt straight to Gemini Web, injects the reply via <code>metadata.user_markdown</code>, and returns <code>terminationBehavior: "terminate"</code> before Antigravity invokes its LLM (<code>model: null</code>, no <code>PLANNER_RESPONSE</code>).</li>
-              <li data-en="<strong>When local tokens are used:</strong> Only on <code>@local</code> / Auto-Handoff turns (file edits, git, terminal) where <code>terminate</code> is <code>false</code>, or <code>/zragy-veo</code> (lightweight <code>flash_lite</code> MCP bridge). The next normal turn returns straight back to 0 tokens." data-id="<strong>Kapan token lokal terpakai:</strong> Hanya saat <code>@local</code> / Auto-Handoff (edit file, git, terminal) ketika <code>terminate</code> bernilai <code>false</code>, atau <code>/zragy-veo</code> (jembatan ringan <code>flash_lite</code> MCP). Chat biasa berikutnya langsung kembali ke 0 token."><strong>When local tokens are used:</strong> Only on <code>@local</code> / Auto-Handoff turns (file edits, git, terminal) where <code>terminate</code> is <code>false</code>, or <code>/zragy-veo</code> (lightweight <code>flash_lite</code> MCP bridge). The next normal turn returns straight back to 0 tokens.</li>
+              <li data-en="<strong>Direct turns (0 tokens):</strong> <code>zragy-hook</code> intercepts <code>PreInvocation</code>, calls Gemini Web, writes the reply into <code>metadata.user_markdown</code>, and returns <code>terminationBehavior: &quot;terminate&quot;</code> before Antigravity calls its LLM (<code>model: null</code>, no <code>PLANNER_RESPONSE</code>)." data-id="<strong>Chat biasa (0 token):</strong> <code>zragy-hook</code> menangkap <code>PreInvocation</code>, memanggil Gemini Web, menampilkan balasan lewat <code>metadata.user_markdown</code>, lalu mengembalikan <code>terminationBehavior: &quot;terminate&quot;</code> sebelum LLM Antigravity dipanggil (<code>model: null</code>, tanpa <code>PLANNER_RESPONSE</code>)."><strong>Direct turns (0 tokens):</strong> <code>zragy-hook</code> intercepts <code>PreInvocation</code>, calls Gemini Web, writes the reply into <code>metadata.user_markdown</code>, and returns <code>terminationBehavior: "terminate"</code> before Antigravity calls its LLM (<code>model: null</code>, no <code>PLANNER_RESPONSE</code>).</li>
+              <li data-en="<strong>When local tokens are used:</strong> Only on <code>@local</code> / Auto-Handoff turns (file edits, git, terminal) where <code>terminate</code> is <code>false</code>, or <code>/zragy-veo</code> (via a <code>flash_lite</code> MCP call). The next plain message goes back to 0 local tokens." data-id="<strong>Kapan token lokal terpakai:</strong> Hanya saat <code>@local</code> / Auto-Handoff (edit file, git, terminal) dengan <code>terminate: false</code>, atau <code>/zragy-veo</code> (lewat panggilan MCP <code>flash_lite</code>). Pesan biasa berikutnya balik lagi ke 0 token lokal."><strong>When local tokens are used:</strong> Only on <code>@local</code> / Auto-Handoff turns (file edits, git, terminal) where <code>terminate</code> is <code>false</code>, or <code>/zragy-veo</code> (via a <code>flash_lite</code> MCP call). The next plain message goes back to 0 local tokens.</li>
             </ul>
           </div>
         </details>
@@ -1184,16 +1188,16 @@
 
       <div class="pillars-grid">
         <article class="pillar">
-          <h3 data-en="1-to-1 Bound &amp; Auto-Handoff" data-id="Terikat 1-ke-1 &amp; Auto-Handoff">1-to-1 Bound &amp; Auto-Handoff</h3>
-          <p data-en="Each Antigravity chat binds to one Gemini Web thread (<code>c_xxx</code>) with watermarked delta sync. Coding tasks (<code>@local</code>, file paths, <code>git</code>, <code>cargo</code>) hand off automatically without toggling <code>/zragy-off</code>." data-id="Setiap chat Antigravity diikat ke satu thread Gemini Web (<code>c_xxx</code>) dengan sinkronisasi delta. Tugas coding (<code>@local</code>, path file, <code>git</code>, <code>cargo</code>) otomatis beralih tanpa mematikan <code>/zragy-off</code>.">Each Antigravity chat binds to one Gemini Web thread (<code>c_xxx</code>) with watermarked delta sync. Coding tasks (<code>@local</code>, file paths, <code>git</code>, <code>cargo</code>) hand off automatically without toggling <code>/zragy-off</code>.</p>
+          <h3 data-en="1-to-1 Thread &amp; Auto-Handoff" data-id="Thread 1-ke-1 &amp; Auto-Handoff">1-to-1 Thread &amp; Auto-Handoff</h3>
+          <p data-en="Each Antigravity chat binds to one Gemini Web thread (<code>c_xxx</code>) with delta sync. Coding tasks (<code>@local</code>, file paths, <code>git</code>, <code>cargo</code>) jump straight to Antigravity Local without turning off <code>/zragy-off</code>." data-id="Tiap chat Antigravity terikat ke satu thread Gemini Web (<code>c_xxx</code>) dengan sinkron delta. Tugas coding (<code>@local</code>, path file, <code>git</code>, <code>cargo</code>) langsung masuk ke Antigravity Lokal tanpa perlu <code>/zragy-off</code>.">Each Antigravity chat binds to one Gemini Web thread (<code>c_xxx</code>) with delta sync. Coding tasks (<code>@local</code>, file paths, <code>git</code>, <code>cargo</code>) jump straight to Antigravity Local without turning off <code>/zragy-off</code>.</p>
         </article>
         <article class="pillar">
-          <h3 data-en="Dynamic Account Models &amp; Multi-Account" data-id="Model Dinamis &amp; Multi-Akun">Dynamic Account Models &amp; Multi-Account</h3>
-          <p data-en="Syncs <code>/zragy-&lt;model&gt;</code> commands from your active Google account (Free, Pro, or Ultra), supports multimodal uploads up to 25 MB, and lets you switch across your connected personal accounts (with optional HTTP 429 fallback)." data-id="Menyinkronkan perintah <code>/zragy-&lt;model&gt;</code> dari akun Google aktif (Free, Pro, or Ultra), mendukung upload multimodal hingga 25 MB, dan memudahkan perpindahan antar akun pribadi yang terhubung (dengan fallback opsional saat HTTP 429).">Syncs <code>/zragy-&lt;model&gt;</code> commands from your active Google account (Free, Pro, or Ultra), supports multimodal uploads up to 25 MB, and lets you switch across your connected personal accounts (with optional HTTP 429 fallback).</p>
+          <h3 data-en="Per-Account Models &amp; Multi-Account" data-id="Model Sesuai Akun &amp; Multi-Akun">Per-Account Models &amp; Multi-Account</h3>
+          <p data-en="Syncs <code>/zragy-&lt;model&gt;</code> commands from your active Google account (Free, Pro, or Ultra), uploads files up to 25 MB, and supports multiple personal accounts with optional HTTP 429 failover." data-id="Menyinkronkan command <code>/zragy-&lt;model&gt;</code> dari akun Google aktif kamu (Free, Pro, atau Ultra), dukung upload file hingga 25 MB, dan bisa simpan beberapa akun pribadi dengan fallback HTTP 429 opsional.">Syncs <code>/zragy-&lt;model&gt;</code> commands from your active Google account (Free, Pro, or Ultra), uploads files up to 25 MB, and supports multiple personal accounts with optional HTTP 429 failover.</p>
         </article>
         <article class="pillar">
-          <h3 data-en="Pure Rust &amp; Standalone MCP Server" data-id="Pure Rust &amp; Server MCP Mandiri">Pure Rust &amp; Standalone MCP Server</h3>
-          <p data-en="Three stripped binaries (<code>zragy</code>, <code>zragy-hook</code>, <code>zragy-mcp</code>) with zero external crates. Also works as a standalone stdio MCP server with 9 A-rated tools (Glama TDQS 4.0/5.0)." data-id="Tiga biner hasil strip (<code>zragy</code>, <code>zragy-hook</code>, <code>zragy-mcp</code>) tanpa crate eksternal. Bisa juga dipakai mandiri sebagai server MCP stdio dengan 9 tool berperingkat A (Glama TDQS 4.0/5.0).">Three stripped binaries (<code>zragy</code>, <code>zragy-hook</code>, <code>zragy-mcp</code>) with zero external crates. Also works as a standalone stdio MCP server with 9 A-rated tools (Glama TDQS 4.0/5.0).</p>
+          <h3 data-en="Three Rust Binaries &amp; Standalone MCP" data-id="Tiga Binary Rust &amp; MCP Mandiri">Three Rust Binaries &amp; Standalone MCP</h3>
+          <p data-en="Stripped native binaries (<code>zragy</code>, <code>zragy-hook</code>, <code>zragy-mcp</code>) built strictly with Rust <code>std</code>. Run <code>zragy-mcp</code> standalone with 9 tools from other stdio MCP clients." data-id="Binary native hasil strip (<code>zragy</code>, <code>zragy-hook</code>, <code>zragy-mcp</code>) yang cuma memakai Rust <code>std</code>. Bisa dipakai mandiri sebagai server MCP stdio dengan 9 tool di klien MCP lain.">Stripped native binaries (<code>zragy</code>, <code>zragy-hook</code>, <code>zragy-mcp</code>) built strictly with Rust <code>std</code>. Run <code>zragy-mcp</code> standalone with 9 tools from other stdio MCP clients.</p>
         </article>
       </div>
     </section>
@@ -1227,36 +1231,36 @@
         <table class="indicator-table">
           <thead>
             <tr>
-              <th data-en="Chat Reply Indicator" data-id="Indikator Balasan Chat">Chat Reply Indicator</th>
-              <th data-en="Executor" data-id="Eksekutor">Executor</th>
+              <th data-en="Reply Indicator" data-id="Tanda di Balasan">Reply Indicator</th>
+              <th data-en="Handled By" data-id="Yang Menjalankan">Handled By</th>
               <th data-en="Quota Used" data-id="Kuota Dipakai">Quota Used</th>
-              <th data-en="Relay State After" data-id="Status Relay Setelahnya">Relay State After</th>
+              <th data-en="Relay State After" data-id="Status Relay Sesudahnya">Relay State After</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td data-label="Indicator" data-label-en="Indicator" data-label-id="Indikator"><code>&gt; [ZRagy | model | /agent | 0 Antigravity tokens]</code></td>
-              <td data-label="Executor" data-label-en="Executor" data-label-id="Eksekutor"><strong>Gemini Web</strong></td>
-              <td data-label="Quota" data-label-en="Quota" data-label-id="Kuota" data-en="Gemini Web quota (0 Antigravity tokens)" data-id="Kuota Gemini Web (0 token Antigravity)">Gemini Web quota (0 Antigravity tokens)</td>
+              <td data-label="Indicator" data-label-en="Indicator" data-label-id="Tanda"><code>&gt; [ZRagy | model | /agent | 0 Antigravity tokens]</code></td>
+              <td data-label="Handled By" data-label-en="Handled By" data-label-id="Yang Menjalankan"><strong>Gemini Web</strong></td>
+              <td data-label="Quota" data-label-en="Quota" data-label-id="Kuota" data-en="Gemini Web (0 Antigravity tokens)" data-id="Gemini Web (0 token Antigravity)">Gemini Web (0 Antigravity tokens)</td>
               <td data-label="State After" data-label-en="State After" data-label-id="Status" data-en="Stays ON" data-id="Tetap ON">Stays ON</td>
             </tr>
             <tr>
-              <td data-label="Indicator" data-label-en="Indicator" data-label-id="Indikator"><code>&gt; [ZRagy | banana | mcp]</code> / <code>veo | mcp</code></td>
-              <td data-label="Executor" data-label-en="Executor" data-label-id="Eksekutor"><strong>Gemini Web (MCP)</strong></td>
-              <td data-label="Quota" data-label-en="Quota" data-label-id="Kuota" data-en="Gemini Web media quota + lightweight flash_lite bridge" data-id="Kuota media Gemini Web + jembatan ringan flash_lite">Gemini Web media quota + lightweight flash_lite bridge</td>
+              <td data-label="Indicator" data-label-en="Indicator" data-label-id="Tanda"><code>&gt; [ZRagy | banana | mcp]</code> / <code>veo | mcp</code></td>
+              <td data-label="Handled By" data-label-en="Handled By" data-label-id="Yang Menjalankan"><strong>Gemini Web (MCP)</strong></td>
+              <td data-label="Quota" data-label-en="Quota" data-label-id="Kuota" data-en="Gemini Web media quota + flash_lite MCP call" data-id="Kuota media Gemini Web + panggilan MCP flash_lite">Gemini Web media quota + flash_lite MCP call</td>
               <td data-label="State After" data-label-en="State After" data-label-id="Status" data-en="Stays ON" data-id="Tetap ON">Stays ON</td>
             </tr>
             <tr>
-              <td data-label="Indicator" data-label-en="Indicator" data-label-id="Indikator" data-en="No footer + local tools (<code>@local</code> / file paths / Auto-Handoff)" data-id="Tanpa footer + tool lokal (<code>@local</code> / path file / Auto-Handoff)">No footer + local tools (<code>@local</code> / file paths / Auto-Handoff)</td>
-              <td data-label="Executor" data-label-en="Executor" data-label-id="Eksekutor"><strong>Antigravity Local</strong></td>
-              <td data-label="Quota" data-label-en="Quota" data-label-id="Kuota" data-en="Antigravity quota" data-id="Kuota Antigravity">Antigravity quota</td>
-              <td data-label="State After" data-label-en="State After" data-label-id="Status" data-en="Stays ON (next normal chat returns to Gemini Web)" data-id="Tetap ON (chat biasa berikutnya kembali ke Gemini Web)">Stays ON (next normal chat returns to Gemini Web)</td>
+              <td data-label="Indicator" data-label-en="Indicator" data-label-id="Tanda" data-en="No footer + local tools (<code>@local</code> / file paths / Auto-Handoff)" data-id="Tanpa footer + tool lokal (<code>@local</code> / path file / Auto-Handoff)">No footer + local tools (<code>@local</code> / file paths / Auto-Handoff)</td>
+              <td data-label="Handled By" data-label-en="Handled By" data-label-id="Yang Menjalankan"><strong data-en="Antigravity Local" data-id="Antigravity Lokal">Antigravity Local</strong></td>
+              <td data-label="Quota" data-label-en="Quota" data-label-id="Kuota" data-en="Antigravity" data-id="Antigravity">Antigravity</td>
+              <td data-label="State After" data-label-en="State After" data-label-id="Status" data-en="Stays ON (next plain chat returns to Gemini Web)" data-id="Tetap ON (chat biasa berikutnya balik ke Gemini Web)">Stays ON (next plain chat returns to Gemini Web)</td>
             </tr>
             <tr>
-              <td data-label="Indicator" data-label-en="Indicator" data-label-id="Indikator" data-en="No footer after <code>/zragy-off</code>" data-id="Tanpa footer setelah <code>/zragy-off</code>">No footer after <code>/zragy-off</code></td>
-              <td data-label="Executor" data-label-en="Executor" data-label-id="Eksekutor"><strong>Antigravity Local</strong></td>
-              <td data-label="Quota" data-label-en="Quota" data-label-id="Kuota" data-en="Antigravity quota" data-id="Kuota Antigravity">Antigravity quota</td>
-              <td data-label="State After" data-label-en="State After" data-label-id="Status" data-en="OFF (stays local until /zragy is turned on)" data-id="OFF (tetap lokal sampai /zragy diaktifkan lagi)">OFF (stays local until /zragy is turned on)</td>
+              <td data-label="Indicator" data-label-en="Indicator" data-label-id="Tanda" data-en="No footer after <code>/zragy-off</code>" data-id="Tanpa footer setelah <code>/zragy-off</code>">No footer after <code>/zragy-off</code></td>
+              <td data-label="Handled By" data-label-en="Handled By" data-label-id="Yang Menjalankan"><strong data-en="Antigravity Local" data-id="Antigravity Lokal">Antigravity Local</strong></td>
+              <td data-label="Quota" data-label-en="Quota" data-label-id="Kuota" data-en="Antigravity" data-id="Antigravity">Antigravity</td>
+              <td data-label="State After" data-label-en="State After" data-label-id="Status" data-en="OFF (stays local until /zragy is turned on)" data-id="OFF (tetap lokal sampai /zragy dinyalakan lagi)">OFF (stays local until /zragy is turned on)</td>
             </tr>
           </tbody>
         </table>
@@ -1266,13 +1270,13 @@
     <section id="install">
       <div class="section-head">
         <h2 class="section-title" data-en="Install &amp; Setup" data-id="Instalasi &amp; Setup">Install &amp; Setup</h2>
-        <p class="section-sub" data-en="Pick your environment: Antigravity Desktop, Antigravity ZR (Android), or any standalone stdio MCP client." data-id="Pilih lingkungan kamu: Antigravity Desktop, Antigravity ZR (Android), atau klien MCP stdio mandiri.">Pick your environment: Antigravity Desktop, Antigravity ZR (Android), or any standalone stdio MCP client.</p>
+        <p class="section-sub" data-en="Choose your setup: Antigravity Desktop, Antigravity ZR (Android), or a standalone stdio MCP client." data-id="Pilih platform: Antigravity Desktop, Antigravity ZR (Android), atau klien MCP stdio mandiri.">Choose your setup: Antigravity Desktop, Antigravity ZR (Android), or a standalone stdio MCP client.</p>
       </div>
 
       <div class="tabs" role="tablist" aria-label="Installation platform">
         <button id="inst-tab-desktop" class="tab-btn" type="button" role="tab" aria-selected="true" aria-controls="inst-panel-desktop" tabindex="0">Antigravity Desktop</button>
         <button id="inst-tab-android" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="inst-panel-android" tabindex="-1">Antigravity ZR (Android)</button>
-        <button id="inst-tab-mcp" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="inst-panel-mcp" tabindex="-1">Standalone MCP</button>
+        <button id="inst-tab-mcp" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="inst-panel-mcp" tabindex="-1" data-en="Standalone MCP" data-id="MCP Mandiri">Standalone MCP</button>
       </div>
 
       <div id="inst-panel-desktop" class="tab-panel" role="tabpanel" aria-labelledby="inst-tab-desktop">
@@ -1281,17 +1285,17 @@
           <button class="copy-btn" type="button" data-copy="agy plugin install https://github.com/zamallrock/zragy" data-en="Copy" data-id="Salin">Copy</button>
         </div>
         <ol class="step-list">
-          <li data-en="<strong>/zragy-setup</strong> (Windows only): download native <code>zragy-windows-x86_64.zip</code> and configure direct <code>.exe</code> hooks and MCP, then restart Desktop. macOS and Linux auto-bootstrap via <code>scripts/zragy-run.sh</code>." data-id="<strong>/zragy-setup</strong> (khusus Windows): unduh <code>zragy-windows-x86_64.zip</code> native dan atur hook/MCP <code>.exe</code> langsung, lalu restart Desktop. macOS dan Linux bootstrap otomatis lewat <code>scripts/zragy-run.sh</code>."><strong>/zragy-setup</strong> (Windows only): download native <code>zragy-windows-x86_64.zip</code> and configure direct <code>.exe</code> hooks and MCP, then restart Desktop. macOS and Linux auto-bootstrap via <code>scripts/zragy-run.sh</code>.</li>
-          <li data-en="<strong>/zragy-login</strong>: sign in via an isolated per-account browser profile (loopback CDP, with <code>cookies.txt</code> fallback). Repeat to connect other personal accounts (with optional HTTP 429 fallback)." data-id="<strong>/zragy-login</strong>: masuk lewat profil browser terisolasi per akun (loopback CDP, dengan fallback <code>cookies.txt</code>). Ulangi untuk menghubungkan akun pribadi lain (dengan fallback opsional saat HTTP 429)."><strong>/zragy-login</strong>: sign in via an isolated per-account browser profile (loopback CDP, with <code>cookies.txt</code> fallback). Repeat to connect other personal accounts (with optional HTTP 429 fallback).</li>
-          <li data-en="<strong>/zragy</strong> or <code>/zragy-&lt;model&gt;</code>: turn relay on once per chat (for example <code>/zragy-neon</code>). Daily chat runs at 0 Antigravity tokens." data-id="<strong>/zragy</strong> atau <code>/zragy-&lt;model&gt;</code>: aktifkan relay sekali per chat (misalnya <code>/zragy-neon</code>). Obrolan harian berjalan di 0 token Antigravity."><strong>/zragy</strong> or <code>/zragy-&lt;model&gt;</code>: turn relay on once per chat (for example <code>/zragy-neon</code>). Daily chat runs at 0 Antigravity tokens.</li>
+          <li data-en="<strong>/zragy-setup</strong> (Windows only): download <code>zragy-windows-x86_64.zip</code> and point hooks/MCP at the native <code>.exe</code> binaries, then restart Desktop. macOS and Linux bootstrap automatically via <code>scripts/zragy-run.sh</code>." data-id="<strong>/zragy-setup</strong> (khusus Windows): unduh <code>zragy-windows-x86_64.zip</code> lalu arahkan hook/MCP ke binary <code>.exe</code> langsung dan restart Desktop. macOS dan Linux otomatis bootstrap lewat <code>scripts/zragy-run.sh</code>."><strong>/zragy-setup</strong> (Windows only): download <code>zragy-windows-x86_64.zip</code> and point hooks/MCP at the native <code>.exe</code> binaries, then restart Desktop. macOS and Linux bootstrap automatically via <code>scripts/zragy-run.sh</code>.</li>
+          <li data-en="<strong>/zragy-login</strong>: sign in inside an isolated per-account browser profile (loopback CDP, with <code>cookies.txt</code> fallback). Repeat to add more personal accounts (optional HTTP 429 failover)." data-id="<strong>/zragy-login</strong>: login di profil browser terisolasi per akun (loopback CDP, dengan fallback <code>cookies.txt</code>). Ulangi untuk menambah akun pribadi lain (fallback HTTP 429 opsional)."><strong>/zragy-login</strong>: sign in inside an isolated per-account browser profile (loopback CDP, with <code>cookies.txt</code> fallback). Repeat to add more personal accounts (optional HTTP 429 failover).</li>
+          <li data-en="<strong>/zragy-status</strong>, then <strong>/zragy</strong> or <code>/zragy-&lt;model&gt;</code>: confirm your synced models, then enable the relay once per chat (for example <code>/zragy-neon</code>)." data-id="<strong>/zragy-status</strong>, lalu <strong>/zragy</strong> atau <code>/zragy-&lt;model&gt;</code>: pastikan model sudah sinkron, lalu aktifkan relay sekali per chat (misalnya <code>/zragy-neon</code>)."><strong>/zragy-status</strong>, then <strong>/zragy</strong> or <code>/zragy-&lt;model&gt;</code>: confirm your synced models, then enable the relay once per chat (for example <code>/zragy-neon</code>).</li>
         </ol>
       </div>
 
       <div id="inst-panel-android" class="tab-panel" role="tabpanel" aria-labelledby="inst-tab-android" hidden>
         <ol class="step-list">
-          <li data-en="<strong>Install from Marketplace:</strong> Open <strong>Plugins &gt; Marketplace &gt; Built for Antigravity ZR</strong> and tap <strong>Add</strong> on <strong>ZRagy</strong> (precompiled ARM64 from <a class='inline-link' href='https://github.com/zamallrock/antigravity-android-zr-plugins' target='_blank' rel='noopener'>antigravity-android-zr-plugins</a>, no root required)." data-id="<strong>Instal dari Marketplace:</strong> Buka <strong>Plugins &gt; Marketplace &gt; Built for Antigravity ZR</strong>, lalu ketuk <strong>Add</strong> pada <strong>ZRagy</strong> (ARM64 siap pakai dari <a class='inline-link' href='https://github.com/zamallrock/antigravity-android-zr-plugins' target='_blank' rel='noopener'>antigravity-android-zr-plugins</a>, tanpa root)."><strong>Install from Marketplace:</strong> Open <strong>Plugins &gt; Marketplace &gt; Built for Antigravity ZR</strong> and tap <strong>Add</strong> on <strong>ZRagy</strong> (precompiled ARM64 from <a class="inline-link" href="https://github.com/zamallrock/antigravity-android-zr-plugins" target="_blank" rel="noopener">antigravity-android-zr-plugins</a>, no root required).</li>
-          <li data-en="<strong>Sign in via WebView:</strong> Open <strong>Settings &gt; Application ZR &gt; ZRagy (Gemini Web)</strong> and tap <strong>+ Add Gemini Web Account</strong> (0600 local storage and dynamic model sync; <code>cookies.txt</code> import available as fallback)." data-id="<strong>Login lewat WebView:</strong> Buka <strong>Settings &gt; Application ZR &gt; ZRagy (Gemini Web)</strong>, lalu ketuk <strong>+ Add Gemini Web Account</strong> (izin file 0600 dan sinkron model otomatis; impor <code>cookies.txt</code> tersedia sebagai fallback)."><strong>Sign in via WebView:</strong> Open <strong>Settings &gt; Application ZR &gt; ZRagy (Gemini Web)</strong> and tap <strong>+ Add Gemini Web Account</strong> (0600 local storage and dynamic model sync; <code>cookies.txt</code> import available as fallback).</li>
-          <li data-en="<strong>Switch accounts:</strong> Tap any connected account row to switch instantly (optional HTTP 429 fallback). Optional: enable <strong>Auto-enable on new chats</strong>." data-id="<strong>Ganti akun:</strong> Ketuk baris akun untuk berpindah instan (fallback opsional saat HTTP 429). Opsional: aktifkan <strong>Auto-enable on new chats</strong>."><strong>Switch accounts:</strong> Tap any connected account row to switch instantly (optional HTTP 429 fallback). Optional: enable <strong>Auto-enable on new chats</strong>.</li>
+          <li data-en="<strong>Install from Marketplace:</strong> Open <strong>Plugins &gt; Marketplace &gt; Built for Antigravity ZR</strong> and tap <strong>Add</strong> on <strong>ZRagy</strong> (precompiled ARM64 from <a class='inline-link' href='https://github.com/zamallrock/antigravity-android-zr-plugins' target='_blank' rel='noopener'>antigravity-android-zr-plugins</a>, no root)." data-id="<strong>Pasang dari Marketplace:</strong> Buka <strong>Plugins &gt; Marketplace &gt; Built for Antigravity ZR</strong>, lalu ketuk <strong>Add</strong> pada <strong>ZRagy</strong> (ARM64 siap pakai dari <a class='inline-link' href='https://github.com/zamallrock/antigravity-android-zr-plugins' target='_blank' rel='noopener'>antigravity-android-zr-plugins</a>, tanpa root)."><strong>Install from Marketplace:</strong> Open <strong>Plugins &gt; Marketplace &gt; Built for Antigravity ZR</strong> and tap <strong>Add</strong> on <strong>ZRagy</strong> (precompiled ARM64 from <a class="inline-link" href="https://github.com/zamallrock/antigravity-android-zr-plugins" target="_blank" rel="noopener">antigravity-android-zr-plugins</a>, no root).</li>
+          <li data-en="<strong>Sign in via WebView:</strong> Open <strong>Settings &gt; Application ZR &gt; ZRagy (Gemini Web)</strong> and tap <strong>+ Add Gemini Web Account</strong> (0600 files, auto model sync, optional <code>cookies.txt</code> import)." data-id="<strong>Login lewat WebView:</strong> Buka <strong>Settings &gt; Application ZR &gt; ZRagy (Gemini Web)</strong>, lalu ketuk <strong>+ Add Gemini Web Account</strong> (izin file 0600, sinkron model otomatis, fallback impor <code>cookies.txt</code>)."><strong>Sign in via WebView:</strong> Open <strong>Settings &gt; Application ZR &gt; ZRagy (Gemini Web)</strong> and tap <strong>+ Add Gemini Web Account</strong> (0600 files, auto model sync, optional <code>cookies.txt</code> import).</li>
+          <li data-en="<strong>Switch accounts:</strong> Tap an account row to switch (optional HTTP 429 failover). Turn on <strong>Auto-enable on new chats</strong> if you want it active by default." data-id="<strong>Pindah akun:</strong> Ketuk baris akun untuk ganti akun aktif (fallback HTTP 429 opsional). Nyalakan <strong>Auto-enable on new chats</strong> kalau mau langsung aktif di chat baru."><strong>Switch accounts:</strong> Tap an account row to switch (optional HTTP 429 failover). Turn on <strong>Auto-enable on new chats</strong> if you want it active by default.</li>
         </ol>
       </div>
 
@@ -1315,73 +1319,95 @@
 }' data-en="Copy JSON" data-id="Salin JSON">Copy JSON</button>
         </div>
         <ol class="step-list">
-          <li data-en="<strong>Works with any stdio MCP host:</strong> Connect <code>zragy-mcp</code> from Claude Desktop, Cursor, Windsurf, or custom hosts after signing in once locally with <code>zragy login</code> (or run the container from the root <code>Dockerfile</code>)." data-id="<strong>Kompatibel dengan klien MCP stdio:</strong> Hubungkan <code>zragy-mcp</code> dari Claude Desktop, Cursor, Windsurf, atau host lain setelah login sekali secara lokal dengan <code>zragy login</code> (atau jalankan kontainer dari <code>Dockerfile</code> di root repo)."><strong>Works with any stdio MCP host:</strong> Connect <code>zragy-mcp</code> from Claude Desktop, Cursor, Windsurf, or custom hosts after signing in once locally with <code>zragy login</code> (or run the container from the root <code>Dockerfile</code>).</li>
-          <li data-en="<strong>9 A-rated MCP tools:</strong> <code>zragy_relay_chat</code>, <code>zragy_history</code>, <code>zragy_model</code>, <code>zragy_account</code>, <code>zragy_status</code>, <code>zragy_task_start</code>, <code>zragy_task_status</code>, <code>zragy_generate_image</code>, and <code>zragy_generate_video</code>." data-id="<strong>9 tool MCP berperingkat A:</strong> <code>zragy_relay_chat</code>, <code>zragy_history</code>, <code>zragy_model</code>, <code>zragy_account</code>, <code>zragy_status</code>, <code>zragy_task_start</code>, <code>zragy_task_status</code>, <code>zragy_generate_image</code>, dan <code>zragy_generate_video</code>."><strong>9 A-rated MCP tools:</strong> <code>zragy_relay_chat</code>, <code>zragy_history</code>, <code>zragy_model</code>, <code>zragy_account</code>, <code>zragy_status</code>, <code>zragy_task_start</code>, <code>zragy_task_status</code>, <code>zragy_generate_image</code>, and <code>zragy_generate_video</code>.</li>
-          <li data-en="<strong>Verified on Glama:</strong> View full JSON schemas, annotations, and TDQS 4.0/5.0 inspection on <a class='inline-link' href='https://glama.ai/mcp/servers/zamallrock/zragy' target='_blank' rel='noopener'>glama.ai/mcp/servers/zamallrock/zragy</a>." data-id="<strong>Terverifikasi di Glama:</strong> Lihat skema JSON lengkap, anotasi, dan hasil inspeksi TDQS 4.0/5.0 di <a class='inline-link' href='https://glama.ai/mcp/servers/zamallrock/zragy' target='_blank' rel='noopener'>glama.ai/mcp/servers/zamallrock/zragy</a>."><strong>Verified on Glama:</strong> View full JSON schemas, annotations, and TDQS 4.0/5.0 inspection on <a class="inline-link" href="https://glama.ai/mcp/servers/zamallrock/zragy" target="_blank" rel="noopener">glama.ai/mcp/servers/zamallrock/zragy</a>.</li>
+          <li data-en="<strong>Other MCP clients:</strong> Run <code>zragy-mcp</code> from Claude Desktop, Cursor, Windsurf, or any stdio MCP host after signing in once with <code>zragy login</code> (or build from the root <code>Dockerfile</code>)." data-id="<strong>Klien MCP lain:</strong> Jalankan <code>zragy-mcp</code> dari Claude Desktop, Cursor, Windsurf, atau host MCP stdio lain setelah login sekali lewat <code>zragy login</code> (atau build dari <code>Dockerfile</code> di root repo)."><strong>Other MCP clients:</strong> Run <code>zragy-mcp</code> from Claude Desktop, Cursor, Windsurf, or any stdio MCP host after signing in once with <code>zragy login</code> (or build from the root <code>Dockerfile</code>).</li>
+          <li data-en="<strong>9 MCP tools:</strong> <code>zragy_relay_chat</code>, <code>zragy_history</code>, <code>zragy_model</code>, <code>zragy_account</code>, <code>zragy_status</code>, <code>zragy_task_start</code>, <code>zragy_task_status</code>, <code>zragy_generate_image</code>, and <code>zragy_generate_video</code>." data-id="<strong>9 tool MCP:</strong> <code>zragy_relay_chat</code>, <code>zragy_history</code>, <code>zragy_model</code>, <code>zragy_account</code>, <code>zragy_status</code>, <code>zragy_task_start</code>, <code>zragy_task_status</code>, <code>zragy_generate_image</code>, dan <code>zragy_generate_video</code>."><strong>9 MCP tools:</strong> <code>zragy_relay_chat</code>, <code>zragy_history</code>, <code>zragy_model</code>, <code>zragy_account</code>, <code>zragy_status</code>, <code>zragy_task_start</code>, <code>zragy_task_status</code>, <code>zragy_generate_image</code>, and <code>zragy_generate_video</code>.</li>
+          <li data-en="<strong>Listed on Glama:</strong> Inspect live tool schemas, annotations, and quality checks on <a class='inline-link' href='https://glama.ai/mcp/servers/zamallrock/zragy' target='_blank' rel='noopener'>glama.ai/mcp/servers/zamallrock/zragy</a>." data-id="<strong>Tersedia di Glama:</strong> Cek skema tool, anotasi, dan hasil pemeriksaan live di <a class='inline-link' href='https://glama.ai/mcp/servers/zamallrock/zragy' target='_blank' rel='noopener'>glama.ai/mcp/servers/zamallrock/zragy</a>."><strong>Listed on Glama:</strong> Inspect live tool schemas, annotations, and quality checks on <a class="inline-link" href="https://glama.ai/mcp/servers/zamallrock/zragy" target="_blank" rel="noopener">glama.ai/mcp/servers/zamallrock/zragy</a>.</li>
         </ol>
       </div>
     </section>
 
     <section id="commands">
       <div class="section-head">
-        <h2 class="section-title" data-en="Core Slash Commands" data-id="Perintah Slash Inti">Core Slash Commands</h2>
-        <p class="section-sub" data-en="Ordered by the normal setup, login, relay, and diagnostics flow." data-id="Disusun mengikuti alur normal setup, login, relay, dan diagnostik.">Ordered by the normal setup, login, relay, and diagnostics flow.</p>
+        <h2 class="section-title" data-en="Core Slash Commands" data-id="Slash Command Inti">Core Slash Commands</h2>
+        <p class="section-sub" data-en="Ordered by setup, login, relay, and diagnostics." data-id="Disusun mengikuti urutan setup, login, relay, dan diagnostik.">Ordered by setup, login, relay, and diagnostics.</p>
       </div>
 
       <div class="table-wrap" tabindex="0" aria-label="Core slash commands table">
         <table class="commands-table">
           <thead>
             <tr>
-              <th data-en="Command" data-id="Perintah">Command</th>
+              <th data-en="Command" data-id="Command">Command</th>
               <th data-en="Action" data-id="Fungsi">Action</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <td><code>/zragy-setup</code></td>
-              <td data-en="Desktop Windows only. Download zragy-windows-x86_64.zip and configure direct .exe hooks and MCP." data-id="Khusus Desktop Windows. Unduh zragy-windows-x86_64.zip dan atur hook/MCP .exe langsung.">Desktop Windows only. Download zragy-windows-x86_64.zip and configure direct .exe hooks and MCP.</td>
+              <td data-en="Desktop Windows only. Download zragy-windows-x86_64.zip and point hooks/MCP at .exe binaries." data-id="Khusus Desktop Windows. Unduh zragy-windows-x86_64.zip dan arahkan hook/MCP ke file .exe.">Desktop Windows only. Download zragy-windows-x86_64.zip and point hooks/MCP at .exe binaries.</td>
             </tr>
             <tr>
               <td><code>/zragy-login</code></td>
-              <td data-en="Desktop only. Sign in via isolated browser window (or cookies.txt) and sync account models." data-id="Khusus Desktop. Login lewat jendela browser terisolasi (atau cookies.txt) dan sinkronkan model akun.">Desktop only. Sign in via isolated browser window (or cookies.txt) and sync account models.</td>
+              <td data-en="Desktop only. Sign in via isolated browser profile (or cookies.txt) and sync models." data-id="Khusus Desktop. Login lewat profil browser terisolasi (atau cookies.txt) lalu sinkronkan model.">Desktop only. Sign in via isolated browser profile (or cookies.txt) and sync models.</td>
             </tr>
             <tr>
               <td><code>/zragy</code></td>
-              <td data-en="Enable Gemini Web relay using auto-best (highest available model tier)." data-id="Aktifkan relay Gemini Web dengan auto-best (tier model tertinggi yang tersedia).">Enable Gemini Web relay using auto-best (highest available model tier).</td>
+              <td data-en="Turn on Gemini Web relay with auto-best (highest tier on the active account)." data-id="Nyalakan relay Gemini Web dengan auto-best (tier tertinggi di akun aktif).">Turn on Gemini Web relay with auto-best (highest tier on the active account).</td>
             </tr>
             <tr>
               <td><code>/zragy-&lt;slug&gt;</code></td>
-              <td data-en="Dynamic model command synced from your active account (e.g. auto, helium, neon, carbon)." data-id="Perintah model dinamis dari akun aktif (contoh: auto, helium, neon, carbon).">Dynamic model command synced from your active account (e.g. auto, helium, neon, carbon).</td>
+              <td data-en="Account-specific model command (e.g. auto, helium, neon, carbon)." data-id="Command model sesuai akun aktif (contoh: auto, helium, neon, carbon).">Account-specific model command (e.g. auto, helium, neon, carbon).</td>
             </tr>
             <tr>
               <td><code>@local &lt;prompt&gt;</code></td>
-              <td data-en="Bypass ZRagy for one turn and execute on Antigravity Local while keeping relay ON." data-id="Lewati ZRagy satu giliran ke Antigravity Lokal sambil menjaga relay tetap ON.">Bypass ZRagy for one turn and execute on Antigravity Local while keeping relay ON.</td>
+              <td data-en="Run one prompt on Antigravity Local while keeping the relay ON." data-id="Jalankan pesan itu saja di Antigravity Lokal; relay tetap ON.">Run one prompt on Antigravity Local while keeping the relay ON.</td>
             </tr>
             <tr>
               <td><code>/zragy-status</code></td>
-              <td data-en="Show relay state, model, active account, transport, binding, and unsynced delta (0 tokens)." data-id="Tampilkan status relay, model, akun aktif, transport, ikatan thread, dan delta (0 token).">Show relay state, model, active account, transport, binding, and unsynced delta (0 tokens).</td>
+              <td data-en="Show relay state, model, active account, transport, thread binding, and unsynced delta (0 tokens)." data-id="Cek status relay, model, akun aktif, transport, thread terikat, dan delta (0 token).">Show relay state, model, active account, transport, thread binding, and unsynced delta (0 tokens).</td>
             </tr>
             <tr>
-              <td><code>/zragy-doctor</code></td>
-              <td data-en="Run local ZRagy diagnostics (manifest, hooks, MCP, binaries, permissions, context budget; add --network for live auth check) at 0 tokens." data-id="Jalankan diagnostik lokal ZRagy (manifest, hook, MCP, binary, izin, context budget; tambah --network untuk cek sesi live) pada 0 token.">Run local ZRagy diagnostics (manifest, hooks, MCP, binaries, permissions, context budget; add --network for live auth check) at 0 tokens.</td>
+              <td><code>/zragy-doctor [--network]</code></td>
+              <td data-en="Run local checks (manifest, hooks, MCP, binaries, permissions, context budget) at 0 tokens; add --network for live auth. CLI also supports --json." data-id="Cek kondisi instalasi (manifest, hook, MCP, binary, izin file, context budget) di 0 token; tambah --network untuk cek sesi live. CLI juga dukung --json.">Run local checks (manifest, hooks, MCP, binaries, permissions, context budget) at 0 tokens; add --network for live auth. CLI also supports --json.</td>
             </tr>
             <tr>
               <td><code>/zragy-off</code></td>
-              <td data-en="Turn off relay and return to local Antigravity while keeping the bound thread intact." data-id="Matikan relay dan kembali ke Antigravity lokal tanpa menghapus ikatan thread.">Turn off relay and return to local Antigravity while keeping the bound thread intact.</td>
+              <td data-en="Turn off relay and go back to local Antigravity (keeps the bound thread)." data-id="Matikan relay dan balik ke Antigravity lokal (ikatan thread tetap disimpan).">Turn off relay and go back to local Antigravity (keeps the bound thread).</td>
             </tr>
             <tr>
               <td><code>/zragy-reset</code></td>
-              <td data-en="Clear bound Gemini Web thread ID and start a fresh session (0 tokens)." data-id="Hapus ikatan thread Gemini Web untuk memulai sesi baru yang bersih (0 token).">Clear bound Gemini Web thread ID and start a fresh session (0 tokens).</td>
+              <td data-en="Drop the bound Gemini Web thread ID to start fresh (0 tokens)." data-id="Lepas ID thread Gemini Web yang terikat untuk mulai sesi bersih (0 token).">Drop the bound Gemini Web thread ID to start fresh (0 tokens).</td>
             </tr>
             <tr>
               <td><code>/zragy-logout</code></td>
-              <td data-en="Desktop only. Sign out active account (or email / all), clear profile, and switch to backup." data-id="Khusus Desktop. Keluarkan akun aktif (atau email / all), hapus profil, dan pindah ke cadangan.">Desktop only. Sign out active account (or email / all), clear profile, and switch to backup.</td>
+              <td data-en="Desktop only. Sign out active account (or email / all), delete its profile, and fall back if available." data-id="Khusus Desktop. Logout akun aktif (atau email / all), hapus profilnya, dan pindah ke cadangan kalau ada.">Desktop only. Sign out active account (or email / all), delete its profile, and fall back if available.</td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <p class="optional-note" data-en="Optional media commands (active only when called): <code>/zragy-banana</code> (Nano Banana 3 image preview), <code>/zragy-veo</code> (Google Veo 720p MP4), and <code>/zragy save</code> (export cached previews to Pictures/ZRagy or Movies/ZRagy)." data-id="Perintah media opsional (hanya aktif saat dipanggil): <code>/zragy-banana</code> (preview gambar Nano Banana 3), <code>/zragy-veo</code> (video MP4 720p Google Veo), dan <code>/zragy save</code> (simpan preview cache ke Pictures/ZRagy atau Movies/ZRagy).">Optional media commands (active only when called): <code>/zragy-banana</code> (Nano Banana 3 image preview), <code>/zragy-veo</code> (Google Veo 720p MP4), and <code>/zragy save</code> (export cached previews to Pictures/ZRagy or Movies/ZRagy).</p>
+      <p class="optional-note" data-en="Optional media commands (only run when called): <code>/zragy-banana</code> (Nano Banana 3 image preview), <code>/zragy-veo</code> (Google Veo 720p MP4; CLI: <code>zragy veo</code> or <code>zragy video</code>), and <code>/zragy save</code> (copy cached previews to Pictures/ZRagy or Movies/ZRagy)." data-id="Command media opsional (cuma jalan kalau dipanggil): <code>/zragy-banana</code> (preview gambar Nano Banana 3), <code>/zragy-veo</code> (video MP4 720p Google Veo; CLI: <code>zragy veo</code> atau <code>zragy video</code>), dan <code>/zragy save</code> (salin preview ke Pictures/ZRagy atau Movies/ZRagy).">Optional media commands (only run when called): <code>/zragy-banana</code> (Nano Banana 3 image preview), <code>/zragy-veo</code> (Google Veo 720p MP4; CLI: <code>zragy veo</code> or <code>zragy video</code>), and <code>/zragy save</code> (copy cached previews to Pictures/ZRagy or Movies/ZRagy).</p>
+    </section>
+
+    <section id="security">
+      <div class="section-head">
+        <h2 class="section-title" data-en="Security" data-id="Keamanan">Security</h2>
+        <p class="section-sub" data-en="Hardening built into local context sync, account switching, and file uploads." data-id="Proteksi lokal pada sinkron konteks, perpindahan akun, dan upload file.">Hardening built into local context sync, account switching, and file uploads.</p>
+      </div>
+
+      <div class="pillars-grid">
+        <article class="pillar">
+          <h3 data-en="Outbound Secret Redaction" data-id="Redaksi Secret Sebelum Kirim">Outbound Secret Redaction</h3>
+          <p data-en="<code>zragy-hook</code> strips PEM private key blocks, prefixed tokens (<code>ghp_</code>, <code>AIza</code>, <code>ya29.</code>, <code>sk-</code>, <code>Bearer</code>), Google cookies, and sensitive <code>key=value</code> pairs before syncing context." data-id="<code>zragy-hook</code> menyensor blok PEM key, token berawalan (<code>ghp_</code>, <code>AIza</code>, <code>ya29.</code>, <code>sk-</code>, <code>Bearer</code>), cookie Google, dan pasangan <code>key=value</code> sensitif sebelum konteks dikirim."><code>zragy-hook</code> strips PEM private key blocks, prefixed tokens (<code>ghp_</code>, <code>AIza</code>, <code>ya29.</code>, <code>sk-</code>, <code>Bearer</code>), Google cookies, and sensitive <code>key=value</code> pairs before syncing context.</p>
+        </article>
+        <article class="pillar">
+          <h3 data-en="Strict Cross-Account Isolation" data-id="Isolasi Ketat Lintas Akun">Strict Cross-Account Isolation</h3>
+          <p data-en="Switching accounts manually or on HTTP 429 failover always starts a fresh thread on the target account without carrying context from the prior account." data-id="Saat ganti akun (manual maupun failover HTTP 429), ZRagy selalu membuka thread baru tanpa membawa konteks atau riwayat dari akun sebelumnya.">Switching accounts manually or on HTTP 429 failover always starts a fresh thread on the target account without carrying context from the prior account.</p>
+        </article>
+        <article class="pillar">
+          <h3 data-en="Upload &amp; Storage Guards" data-id="Blokir Upload &amp; Izin File">Upload &amp; Storage Guards</h3>
+          <p data-en="Resolves symlinks and blocks sensitive Unix and Windows files (<code>.env*</code>, <code>.netrc</code>, <code>_netrc</code>, <code>Login Data</code>, <code>keychain.db</code>, keystores, <code>~/.ssh/</code>). Credentials stay <code>0700</code>/<code>0600</code> and pass to <code>curl</code> via stdin." data-id="Memeriksa symlink dan menolak file kredensial Unix maupun Windows (<code>.env*</code>, <code>.netrc</code>, <code>_netrc</code>, <code>Login Data</code>, <code>keychain.db</code>, keystore, <code>~/.ssh/</code>). Kredensial disimpan <code>0700</code>/<code>0600</code> dan dikirim ke <code>curl</code> lewat stdin.">Resolves symlinks and blocks sensitive Unix and Windows files (<code>.env*</code>, <code>.netrc</code>, <code>_netrc</code>, <code>Login Data</code>, <code>keychain.db</code>, keystores, <code>~/.ssh/</code>). Credentials stay <code>0700</code>/<code>0600</code> and pass to <code>curl</code> via stdin.</p>
+        </article>
+      </div>
     </section>
 
     <section id="disclaimer">
@@ -1413,12 +1439,12 @@
       <div class="footer-inner">
         <span class="footer-brand">
           <img src="images/zr-signature-logo.svg" alt="ZR Signature" width="18" height="18">
-          <span id="zragy-footer-brand">ZRagy v1.3.9-zr &middot; Apache License 2.0</span>
+          <span id="zragy-footer-brand">ZRagy &middot; Apache License 2.0</span>
         </span>
         <div class="footer-links">
           <a href="https://github.com/zamallrock/zragy" target="_blank" rel="noopener">zamallrock/zragy</a>
-          <a id="zragy-footer-rel" href="https://github.com/zamallrock/zragy/releases/tag/v1.3.9-zr" target="_blank" rel="noopener">Release v1.3.9-zr</a>
-          <a href="https://glama.ai/mcp/servers/zamallrock/zragy" target="_blank" rel="noopener">Glama MCP (100%)</a>
+          <a id="zragy-footer-rel" href="https://github.com/zamallrock/zragy/releases/latest" target="_blank" rel="noopener" data-en="Latest Release" data-id="Rilis Terbaru">Latest Release</a>
+          <a href="https://glama.ai/mcp/servers/zamallrock/zragy" target="_blank" rel="noopener">Glama MCP</a>
           <a href="https://zamallrock.github.io/antigravity-android-zr/" target="_blank" rel="noopener">Antigravity ZR</a>
           <a href="https://github.com/zamallrock/antigravity-android-zr-plugins" target="_blank" rel="noopener">antigravity-android-zr-plugins</a>
           <a href="#disclaimer">Disclaimer</a>
@@ -1453,29 +1479,39 @@
         var dlBtn = document.getElementById('zragy-dl-btn');
         var footRel = document.getElementById('zragy-footer-rel');
         var footBrand = document.getElementById('zragy-footer-brand');
-        if (pill) pill.textContent = liveRel.tag;
+        if (pill) {
+          pill.textContent = liveRel.tag;
+          pill.hidden = false;
+        }
         if (dlBtn) {
           dlBtn.href = liveRel.url;
           dlBtn.textContent = (lang === 'id' ? 'Unduh ' : 'Download ') + liveRel.tag + ' (Desktop)';
         }
         if (footRel) {
           footRel.href = liveRel.url;
-          footRel.textContent = 'Release ' + liveRel.tag;
+          footRel.textContent = (lang === 'id' ? 'Rilis ' : 'Release ') + liveRel.tag;
         }
         if (footBrand) {
           footBrand.textContent = 'ZRagy ' + liveRel.tag + ' \u00b7 Apache License 2.0';
         }
+        document.title = lang === 'id'
+          ? 'ZRagy ' + liveRel.tag + ' | Kuota Gemini Web Terpisah (0 Token Lokal) & Server MCP'
+          : 'ZRagy ' + liveRel.tag + ' | Separate Gemini Web Quota (0 Local Tokens) & MCP Server';
       }
 
       function setLang(lang) {
         document.documentElement.lang = lang;
+        var verSuffix = (liveRel && liveRel.tag) ? (' ' + liveRel.tag) : '';
+        document.title = lang === 'id'
+          ? 'ZRagy' + verSuffix + ' | Kuota Gemini Web Terpisah (0 Token Lokal) & Server MCP'
+          : 'ZRagy' + verSuffix + ' | Separate Gemini Web Quota (0 Local Tokens) & MCP Server';
         langBtns.forEach(function (b) {
           var isSelected = b.dataset.lang === lang;
           b.classList.toggle('active', isSelected);
           b.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
         });
         document.querySelectorAll('[data-' + lang + ']').forEach(function (el) {
-          if (liveRel && el.id === 'zragy-dl-btn') return;
+          if (liveRel && (el.id === 'zragy-dl-btn' || el.id === 'zragy-footer-rel')) return;
           el.innerHTML = el.getAttribute('data-' + lang);
         });
         document.querySelectorAll('[data-label-' + lang + ']').forEach(function (el) {
