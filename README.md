@@ -26,7 +26,7 @@
 
 ## Why ZRagy
 
-<img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/mascot-smirk.webp?v=1.3.9-zr" alt="ZRagy Mascot" align="right" width="112" />
+<img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/mascot-smirk.webp" alt="ZRagy Mascot" align="right" width="112" />
 
 - **Separate Gemini Web quota (0 Antigravity tokens):** Gemini Web and Antigravity track separate quotas. Regular chat, Q&A, web lookups, and file discussions run directly through `zragy-hook` (`/agent` with `/app` fallback), so local Antigravity tokens stay free for edits, builds, and tests. It also keeps answering if your local quota hits zero.
 - **One thread on both sides, with Auto-Handoff:** Each Antigravity chat binds 1-to-1 to a Gemini Web thread (`c_xxx`) and syncs deltas using `last_synced_step_index`. Prompts that need local tools (`@local`, file paths, `git`, `cargo`, built-in slash commands, or edit requests) go straight to Antigravity Local without turning off `/zragy-off`. The next plain chat message returns to the same Gemini Web thread.
@@ -37,7 +37,7 @@
 <summary><strong>Proof from Antigravity engine log (0 Antigravity tokens on direct turns)</strong></summary>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/zero-token-proof.png?v=1.3.9-zr" alt="Antigravity transcript.jsonl log showing 0 Antigravity tokens on direct ZRagy turns vs Local Auto-Handoff" width="100%" />
+  <img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/zero-token-proof.png" alt="Antigravity transcript.jsonl log showing 0 Antigravity tokens on direct ZRagy turns vs Local Auto-Handoff" width="100%" />
 </p>
 
 - On direct turns (`0` Antigravity tokens), `zragy-hook` intercepts `PreInvocation`, calls Gemini Web, writes the reply into `metadata.user_markdown`, and returns `"terminationBehavior": "terminate"` before Antigravity calls its LLM (`model: null`, no `PLANNER_RESPONSE`).
@@ -123,8 +123,8 @@ These only run when you explicitly invoke them:
 
 ## Security & Troubleshooting
 
-- **Outbound secret redaction (`v1.3.9-zr`):** Before syncing `prior_context` or `local_context` to Gemini Web, `zragy-hook` strips PEM private key blocks, prefixed tokens (`ghp_`, `AIza`, `ya29.`, `sk-`, `Bearer`), Google session cookies, and sensitive `key=value` pairs.
-- **Strict cross-account isolation (`v1.3.9-zr`):** Switching accounts (manually or via HTTP `429` failover) opens a fresh thread on the target account without carrying context or history from the previous account.
+- **Outbound secret redaction:** Before syncing `prior_context` or `local_context` to Gemini Web, `zragy-hook` strips PEM private key blocks, prefixed tokens (`ghp_`, `AIza`, `ya29.`, `sk-`, `Bearer`), Google session cookies, and sensitive `key=value` pairs.
+- **Strict cross-account isolation:** Switching accounts (manually or via HTTP `429` failover) opens a fresh thread on the target account without carrying context or history from the previous account.
 - **Upload & download guards:** `upload_file` resolves symlinks and blocks sensitive Unix and Windows files (`.env*`, `.netrc`, `_netrc`, `.git-credentials`, `.npmrc`, `.pypirc`, `hosts.yml`, `cookies*`, `Login Data`, `Local State`, `NTUSER.DAT`, `keychain.db`, `.gemini/config/config.json`, `.docker/config.json`, `.cargo/credentials*`, `credentials*`, `secrets.*`, `service-account.json`, `token.json`, `.keystore`, `.jks`, `.p12`, `.pfx`, `.p8`, `.pem`, `.key`, `.ovpn`, `.pass`, `.kdbx`, plus `~/.config/zragy/`, `~/.ssh/`, and `~/.keys/`). Media downloads allow only verified `https://` Google hosts with HTTPS-only redirects (`max-redirs = 5`) and minimal cookies.
 - **Credentials & Gemini Web history:** Config directories use `0700` and files `0600` (atomic writes, symlink checks). Cookies go to `curl` only via stdin (`--config -`), and sessions refresh via `RotateCookies`. Prompts and files sent while ZRagy is active live in your Google account's Gemini Web history (`https://gemini.google.com/app`), so keep secrets out of prompts and never commit `~/.config/zragy/accounts/`. Read the [Disclaimer](#disclaimer) before use.
 - **Common fixes:**

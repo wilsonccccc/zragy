@@ -26,7 +26,7 @@
 
 ## Kenapa Pakai ZRagy
 
-<img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/mascot-smirk.webp?v=1.3.9-zr" alt="Maskot ZRagy" align="right" width="112" />
+<img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/mascot-smirk.webp" alt="Maskot ZRagy" align="right" width="112" />
 
 - **Pakai kuota Gemini Web terpisah (0 token Antigravity):** Gemini Web dan Antigravity punya kuota sendiri-sendiri. Chat biasa, tanya jawab, pencarian web, dan diskusi file langsung lewat `zragy-hook` (`/agent` dengan fallback `/app`), jadi kuota Antigravity lokal tetap utuh untuk edit kode, build, dan tes. Saat kuota lokal habis pun chat biasa tetap jalan.
 - **Satu thread di dua sisi, plus Auto-Handoff:** Tiap chat Antigravity terikat 1-ke-1 ke satu thread Gemini Web (`c_xxx`) dengan sinkronisasi delta `last_synced_step_index`. Kalau pesanmu butuh tool lokal (`@local`, path file, `git`, `cargo`, slash command bawaan, atau minta edit kode), eksekusi langsung pindah ke Antigravity Lokal tanpa perlu `/zragy-off`. Pesan biasa berikutnya balik lagi ke thread Gemini Web yang sama.
@@ -37,7 +37,7 @@
 <summary><strong>Bukti dari log engine Antigravity (0 token lokal pada chat biasa)</strong></summary>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/zero-token-proof.png?v=1.3.9-zr" alt="Bukti log transcript.jsonl Antigravity: 0 token Antigravity pada chat biasa ZRagy vs Auto-Handoff Lokal" width="100%" />
+  <img src="https://raw.githubusercontent.com/zamallrock/zragy/main/docs/images/zero-token-proof.png" alt="Bukti log transcript.jsonl Antigravity: 0 token Antigravity pada chat biasa ZRagy vs Auto-Handoff Lokal" width="100%" />
 </p>
 
 - Pada chat biasa (`0` token Antigravity), `zragy-hook` menangkap `PreInvocation`, mengirim prompt langsung ke Gemini Web, menampilkan balasan lewat `metadata.user_markdown`, lalu mengembalikan `"terminationBehavior": "terminate"` sebelum LLM Antigravity dipanggil (`model: null`, tanpa `PLANNER_RESPONSE`).
@@ -123,8 +123,8 @@ Fitur ini cuma jalan kalau kamu memanggilnya sendiri:
 
 ## Keamanan & Pemecahan Masalah
 
-- **Redaksi secret sebelum kirim (`v1.3.9-zr`):** Sebelum menyinkronkan `prior_context` atau `local_context` ke Gemini Web, `zragy-hook` otomatis menyensor blok private key PEM, token berawalan (`ghp_`, `AIza`, `ya29.`, `sk-`, `Bearer`), cookie sesi Google, dan pasangan `key=value` yang sensitif.
-- **Isolasi ketat lintas akun (`v1.3.9-zr`):** Saat ganti akun (manual maupun saat failover HTTP `429`), ZRagy membuka thread baru di akun tujuan tanpa membawa konteks atau riwayat dari akun sebelumnya.
+- **Redaksi secret sebelum kirim:** Sebelum menyinkronkan `prior_context` atau `local_context` ke Gemini Web, `zragy-hook` otomatis menyensor blok private key PEM, token berawalan (`ghp_`, `AIza`, `ya29.`, `sk-`, `Bearer`), cookie sesi Google, dan pasangan `key=value` yang sensitif.
+- **Isolasi ketat lintas akun:** Saat ganti akun (manual maupun saat failover HTTP `429`), ZRagy membuka thread baru di akun tujuan tanpa membawa konteks atau riwayat dari akun sebelumnya.
 - **Blokir upload & batas unduhan:** `upload_file` memeriksa symlink dan menolak file kredensial Unix maupun Windows (`.env*`, `.netrc`, `_netrc`, `.git-credentials`, `.npmrc`, `.pypirc`, `hosts.yml`, `cookies*`, `Login Data`, `Local State`, `NTUSER.DAT`, `keychain.db`, `.gemini/config/config.json`, `.docker/config.json`, `.cargo/credentials*`, `credentials*`, `secrets.*`, `service-account.json`, `token.json`, `.keystore`, `.jks`, `.p12`, `.pfx`, `.p8`, `.pem`, `.key`, `.ovpn`, `.pass`, `.kdbx`, serta direktori `~/.config/zragy/`, `~/.ssh/`, dan `~/.keys/`). Unduhan media hanya menerima domain `https://` Google yang terverifikasi, redirect HTTPS saja (`max-redirs = 5`), dan cookie minimal.
 - **Kredensial & riwayat Gemini Web:** Folder memakai izin `0700` dan file `0600` (tulis atomik, cek symlink). Cookie dikirim ke `curl` lewat stdin (`--config -`), dan sesi diperbarui via `RotateCookies`. Prompt serta file yang kamu kirim saat ZRagy aktif tersimpan di riwayat Gemini Web akun Google kamu (`https://gemini.google.com/app`), jadi hindari mengirim rahasia dan jangan pernah commit `~/.config/zragy/accounts/`. Baca [Disclaimer](#disclaimer) sebelum dipakai.
 - **Solusi masalah umum:**
