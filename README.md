@@ -229,11 +229,16 @@ Browse tool schemas, check the automated quality score, or inspect the `zragy-mc
 
 ## Disclaimer
 
+<details>
+<summary><strong>Read Disclaimer (Unofficial Project, Local Execution, ToS &amp; Warranty)</strong></summary>
+
 - **Unofficial independent project:** ZRagy is an independent, unofficial open-source community project. It is not affiliated with, endorsed by, or sponsored by Google. "Google" and "Gemini" are trademarks of Google LLC.
 - **Local-only execution:** ZRagy runs strictly locally on your own device using your own signed-in Gemini Web session. It is not a hosted proxy, cloud relay, or reselling service.
 - **Standard Antigravity extension scope:** ZRagy integrates strictly through standard Antigravity extension interfaces (`hooks`, `plugins`, `skills`, and `MCP`). It does not read or reuse Antigravity OAuth tokens, proxy Antigravity models externally, or modify the official Antigravity runtime.
 - **Terms of Service & compatibility risk:** Because ZRagy interacts with the unofficial Gemini Web interface rather than the official Gemini API, upstream changes may break compatibility at any time. You are solely responsible for complying with Google's Terms of Service and accept any risk of rate limits, verification challenges, or account restrictions.
 - **No warranty:** This software is provided "as is", without warranty of any kind, under the [Apache License 2.0](LICENSE).
+
+</details>
 
 ## License
 

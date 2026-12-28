@@ -748,7 +748,50 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 20px;
+      overflow: hidden;
+    }
+
+    .disclaimer-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 48px;
+      padding: 14px 20px;
+      cursor: pointer;
+      list-style: none;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.94rem;
+      user-select: none;
+    }
+
+    .disclaimer-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .disclaimer-summary:hover {
+      background: rgba(147, 51, 234, 0.08);
+    }
+
+    .disclaimer-summary:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: -2px;
+    }
+
+    .disclaimer-chevron {
+      flex-shrink: 0;
+      color: var(--muted);
+      transition: transform 0.2s ease;
+    }
+
+    .disclaimer-card[open] .disclaimer-chevron {
+      transform: rotate(180deg);
+    }
+
+    .disclaimer-body {
+      padding: 16px 20px 18px;
+      border-top: 1px solid var(--border);
     }
 
     .disclaimer-list {
@@ -963,9 +1006,14 @@
         gap: 16px;
       }
       .lead-feature,
-      .tab-panel,
-      .disclaimer-card {
+      .tab-panel {
         padding: 16px;
+      }
+      .disclaimer-summary {
+        padding: 14px 16px;
+      }
+      .disclaimer-body {
+        padding: 14px 16px 16px;
       }
       .tabs {
         display: flex;
@@ -1342,15 +1390,21 @@
         <p class="section-sub" data-en="Read before connecting a personal Google account to ZRagy." data-id="Baca sebelum menghubungkan akun Google pribadi ke ZRagy.">Read before connecting a personal Google account to ZRagy.</p>
       </div>
 
-      <div class="disclaimer-card">
-        <ul class="disclaimer-list">
-          <li data-en="<strong>Unofficial independent project:</strong> ZRagy is an independent, unofficial open-source community project. It is not affiliated with, endorsed by, or sponsored by Google. &quot;Google&quot; and &quot;Gemini&quot; are trademarks of Google LLC." data-id="<strong>Proyek independen tidak resmi:</strong> ZRagy adalah proyek komunitas open-source independen yang tidak resmi (<em>unofficial</em>), tidak berafiliasi dengan, tidak didukung oleh, dan tidak disponsori oleh Google. &quot;Google&quot; dan &quot;Gemini&quot; adalah merek dagang milik Google LLC."><strong>Unofficial independent project:</strong> ZRagy is an independent, unofficial open-source community project. It is not affiliated with, endorsed by, or sponsored by Google. &quot;Google&quot; and &quot;Gemini&quot; are trademarks of Google LLC.</li>
-          <li data-en="<strong>Local-only execution:</strong> ZRagy runs strictly locally on your own device using your own signed-in Gemini Web session. It is not a hosted proxy, cloud relay, or reselling service." data-id="<strong>Berjalan murni lokal:</strong> ZRagy hanya berjalan lokal di perangkat pengguna memakai sesi login Gemini Web milik pengguna sendiri, bukan layanan <em>hosted</em>, proxy bersama, atau <em>reselling</em>."><strong>Local-only execution:</strong> ZRagy runs strictly locally on your own device using your own signed-in Gemini Web session. It is not a hosted proxy, cloud relay, or reselling service.</li>
-          <li data-en="<strong>Standard Antigravity extension scope:</strong> ZRagy integrates strictly through standard Antigravity extension interfaces (<code>hooks</code>, <code>plugins</code>, <code>skills</code>, and <code>MCP</code>). It does not read or reuse Antigravity OAuth tokens, proxy Antigravity models externally, or modify the official Antigravity runtime." data-id="<strong>Batas ekstensi standar Antigravity:</strong> ZRagy hanya berintegrasi lewat antarmuka ekstensi standar Antigravity (<code>hooks</code>, <code>plugins</code>, <code>skills</code>, dan <code>MCP</code>). ZRagy tidak membaca atau memakai ulang token OAuth Antigravity, tidak mem-proxy model Antigravity ke luar, dan tidak memodifikasi runtime resmi Antigravity."><strong>Standard Antigravity extension scope:</strong> ZRagy integrates strictly through standard Antigravity extension interfaces (<code>hooks</code>, <code>plugins</code>, <code>skills</code>, and <code>MCP</code>). It does not read or reuse Antigravity OAuth tokens, proxy Antigravity models externally, or modify the official Antigravity runtime.</li>
-          <li data-en="<strong>Terms of Service &amp; compatibility risk:</strong> Because ZRagy interacts with the unofficial Gemini Web interface rather than the official Gemini API, upstream changes may break compatibility at any time. You are solely responsible for complying with Google's Terms of Service and accept any risk of rate limits, verification challenges, or account restrictions." data-id="<strong>Risiko Terms of Service &amp; kompatibilitas:</strong> Karena ZRagy berinteraksi dengan antarmuka Gemini Web secara tidak resmi (bukan Gemini API resmi), perubahan di sisi layanan dapat memengaruhi kompatibilitas sewaktu-waktu. Kepatuhan terhadap Ketentuan Layanan Google serta segala risiko <em>rate limit</em>, verifikasi, atau pembatasan akun sepenuhnya menjadi tanggung jawab pengguna."><strong>Terms of Service &amp; compatibility risk:</strong> Because ZRagy interacts with the unofficial Gemini Web interface rather than the official Gemini API, upstream changes may break compatibility at any time. You are solely responsible for complying with Google's Terms of Service and accept any risk of rate limits, verification challenges, or account restrictions.</li>
-          <li data-en="<strong>No warranty:</strong> This software is provided &quot;as is&quot;, without warranty of any kind, under the <a class='inline-link' href='https://github.com/zamallrock/zragy/blob/main/LICENSE' target='_blank' rel='noopener'>Apache License 2.0</a>." data-id="<strong>Tanpa garansi:</strong> Perangkat lunak ini disediakan sebagaimana adanya (<em>as is</em>), tanpa garansi dalam bentuk apa pun, sesuai <a class='inline-link' href='https://github.com/zamallrock/zragy/blob/main/LICENSE' target='_blank' rel='noopener'>Apache License 2.0</a>."><strong>No warranty:</strong> This software is provided &quot;as is&quot;, without warranty of any kind, under the <a class="inline-link" href="https://github.com/zamallrock/zragy/blob/main/LICENSE" target="_blank" rel="noopener">Apache License 2.0</a>.</li>
-        </ul>
-      </div>
+      <details class="disclaimer-card" id="disclaimer-details">
+        <summary class="disclaimer-summary">
+          <span data-en="Read full disclaimer (unofficial project, local execution, ToS &amp; warranty)" data-id="Baca disclaimer lengkap (proyek tidak resmi, eksekusi lokal, ToS &amp; garansi)">Read full disclaimer (unofficial project, local execution, ToS &amp; warranty)</span>
+          <svg class="disclaimer-chevron" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="5 7.5 10 12.5 15 7.5"></polyline></svg>
+        </summary>
+        <div class="disclaimer-body">
+          <ul class="disclaimer-list">
+            <li data-en="<strong>Unofficial independent project:</strong> ZRagy is an independent, unofficial open-source community project. It is not affiliated with, endorsed by, or sponsored by Google. &quot;Google&quot; and &quot;Gemini&quot; are trademarks of Google LLC." data-id="<strong>Proyek independen tidak resmi:</strong> ZRagy adalah proyek komunitas open-source independen yang tidak resmi (<em>unofficial</em>), tidak berafiliasi dengan, tidak didukung oleh, dan tidak disponsori oleh Google. &quot;Google&quot; dan &quot;Gemini&quot; adalah merek dagang milik Google LLC."><strong>Unofficial independent project:</strong> ZRagy is an independent, unofficial open-source community project. It is not affiliated with, endorsed by, or sponsored by Google. &quot;Google&quot; and &quot;Gemini&quot; are trademarks of Google LLC.</li>
+            <li data-en="<strong>Local-only execution:</strong> ZRagy runs strictly locally on your own device using your own signed-in Gemini Web session. It is not a hosted proxy, cloud relay, or reselling service." data-id="<strong>Berjalan murni lokal:</strong> ZRagy hanya berjalan lokal di perangkat pengguna memakai sesi login Gemini Web milik pengguna sendiri, bukan layanan <em>hosted</em>, proxy bersama, atau <em>reselling</em>."><strong>Local-only execution:</strong> ZRagy runs strictly locally on your own device using your own signed-in Gemini Web session. It is not a hosted proxy, cloud relay, or reselling service.</li>
+            <li data-en="<strong>Standard Antigravity extension scope:</strong> ZRagy integrates strictly through standard Antigravity extension interfaces (<code>hooks</code>, <code>plugins</code>, <code>skills</code>, and <code>MCP</code>). It does not read or reuse Antigravity OAuth tokens, proxy Antigravity models externally, or modify the official Antigravity runtime." data-id="<strong>Batas ekstensi standar Antigravity:</strong> ZRagy hanya berintegrasi lewat antarmuka ekstensi standar Antigravity (<code>hooks</code>, <code>plugins</code>, <code>skills</code>, dan <code>MCP</code>). ZRagy tidak membaca atau memakai ulang token OAuth Antigravity, tidak mem-proxy model Antigravity ke luar, dan tidak memodifikasi runtime resmi Antigravity."><strong>Standard Antigravity extension scope:</strong> ZRagy integrates strictly through standard Antigravity extension interfaces (<code>hooks</code>, <code>plugins</code>, <code>skills</code>, and <code>MCP</code>). It does not read or reuse Antigravity OAuth tokens, proxy Antigravity models externally, or modify the official Antigravity runtime.</li>
+            <li data-en="<strong>Terms of Service &amp; compatibility risk:</strong> Because ZRagy interacts with the unofficial Gemini Web interface rather than the official Gemini API, upstream changes may break compatibility at any time. You are solely responsible for complying with Google's Terms of Service and accept any risk of rate limits, verification challenges, or account restrictions." data-id="<strong>Risiko Terms of Service &amp; kompatibilitas:</strong> Karena ZRagy berinteraksi dengan antarmuka Gemini Web secara tidak resmi (bukan Gemini API resmi), perubahan di sisi layanan dapat memengaruhi kompatibilitas sewaktu-waktu. Kepatuhan terhadap Ketentuan Layanan Google serta segala risiko <em>rate limit</em>, verifikasi, atau pembatasan akun sepenuhnya menjadi tanggung jawab pengguna."><strong>Terms of Service &amp; compatibility risk:</strong> Because ZRagy interacts with the unofficial Gemini Web interface rather than the official Gemini API, upstream changes may break compatibility at any time. You are solely responsible for complying with Google's Terms of Service and accept any risk of rate limits, verification challenges, or account restrictions.</li>
+            <li data-en="<strong>No warranty:</strong> This software is provided &quot;as is&quot;, without warranty of any kind, under the <a class='inline-link' href='https://github.com/zamallrock/zragy/blob/main/LICENSE' target='_blank' rel='noopener'>Apache License 2.0</a>." data-id="<strong>Tanpa garansi:</strong> Perangkat lunak ini disediakan sebagaimana adanya (<em>as is</em>), tanpa garansi dalam bentuk apa pun, sesuai <a class='inline-link' href='https://github.com/zamallrock/zragy/blob/main/LICENSE' target='_blank' rel='noopener'>Apache License 2.0</a>."><strong>No warranty:</strong> This software is provided &quot;as is&quot;, without warranty of any kind, under the <a class="inline-link" href="https://github.com/zamallrock/zragy/blob/main/LICENSE" target="_blank" rel="noopener">Apache License 2.0</a>.</li>
+          </ul>
+        </div>
+      </details>
     </section>
   </main>
 
@@ -1503,6 +1557,20 @@
           } else {
             showResult(copyFallback(text));
           }
+        });
+      });
+
+      var disclaimerDetails = document.getElementById('disclaimer-details');
+      function openDisclaimerIfHash() {
+        if (window.location.hash === '#disclaimer' && disclaimerDetails) {
+          disclaimerDetails.open = true;
+        }
+      }
+      openDisclaimerIfHash();
+      window.addEventListener('hashchange', openDisclaimerIfHash);
+      document.querySelectorAll('a[href="#disclaimer"]').forEach(function (link) {
+        link.addEventListener('click', function () {
+          if (disclaimerDetails) disclaimerDetails.open = true;
         });
       });
 
