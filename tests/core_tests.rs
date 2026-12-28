@@ -3746,7 +3746,9 @@ fn test_desktop_scripts_supply_chain_and_ci_hardening() {
     assert!(setup_cmd.contains("Get-FileHash"));
     assert!(setup_cmd.contains("-bor [Net.SecurityProtocolType]::Tls12"));
 
-    let release_yml = fs::read_to_string(format!("{}/.github/workflows/release.yml", root)).unwrap();
+    let release_yml = fs::read_to_string(format!("{}/.github/workflows/release.yml", root))
+        .unwrap()
+        .replace("\r\n", "\n");
     assert!(release_yml.contains("permissions:\n  contents: read"));
     assert!(release_yml.contains("--locked"));
     assert!(release_yml.contains("@11d5960a326750d5838078e36cf38b85af677262"));
