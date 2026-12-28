@@ -138,16 +138,24 @@ impl Drop for TempFileGuard {
 }
 
 fn compress_video_for_upload(src: &Path, orig_len: u64) -> Option<PathBuf> {
-    let out = env::temp_dir().join(format!("zragy-vid-{}-{}.mp4", std::process::id(), now_ms()));
+    let tmp_dir = zragy_home().join("cache").join("tmp");
+    ensure_dir_0700(&tmp_dir).ok()?;
+    let out = tmp_dir.join(format!("zragy-vid-{}-{}.mp4", std::process::id(), now_ms()));
+    let safe_src = if src.is_relative() {
+        PathBuf::from(".").join(src)
+    } else {
+        src.to_path_buf()
+    };
     let run_pass = |fps_args: &[&str], vf: &str| -> bool {
         let mut cmd = Command::new("ffmpeg");
-        cmd.arg("-y")
+        cmd.arg("-nostdin")
+            .arg("-y")
             .arg("-v")
             .arg("error")
             .arg("-skip_frame")
             .arg("nokey")
             .arg("-i")
-            .arg(src)
+            .arg(&safe_src)
             .arg("-vf")
             .arg(vf);
         for a in fps_args {
@@ -179,11 +187,7 @@ fn compress_video_for_upload(src: &Path, orig_len: u64) -> Option<PathBuf> {
     if ok {
         if let Ok(m) = fs::metadata(&out) {
             if m.len() > 0 && m.len() < orig_len {
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    let _ = fs::set_permissions(&out, fs::Permissions::from_mode(0o600));
-                }
+                set_file_mode_0600(&out);
                 return Some(out);
             }
         }
@@ -210,7 +214,30 @@ pub fn is_valid_mp4(bytes: &[u8]) -> bool {
     bytes.len() >= 12 && &bytes[4..8] == b"ftyp"
 }
 
+fn has_forbidden_path_chars(path: &Path) -> bool {
+    let s = path.to_string_lossy();
+    if s.contains('\0') || s.contains('\r') || s.contains('\n') {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        if path
+            .as_os_str()
+            .as_bytes()
+            .iter()
+            .any(|&b| matches!(b, 0 | b'\r' | b'\n'))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn check_sensitive_path_str(raw: &str) -> Option<&'static str> {
+    if raw.contains('\0') || raw.contains('\r') || raw.contains('\n') {
+        return Some("control character in path");
+    }
     let norm = raw.replace('\\', "/").to_ascii_lowercase();
     let padded = if norm.starts_with('/') {
         norm.clone()
@@ -220,6 +247,8 @@ fn check_sensitive_path_str(raw: &str) -> Option<&'static str> {
     const BLOCKED_DIRS: &[&str] = &[
         "/.config/zragy/",
         "/.config/gh/",
+        "/.config/gcloud/",
+        "/.gemini/",
         "/.keys/",
         "/.ssh/",
         "/.gnupg/",
@@ -227,17 +256,29 @@ fn check_sensitive_path_str(raw: &str) -> Option<&'static str> {
         "/.azure/",
         "/gcloud/",
         "/.kube/",
+        "/.password-store/",
+        "/.terraform.d/",
     ];
+    let is_antigravity_user_upload = padded.contains("/.gemini/")
+        && padded.contains("/.user_uploaded/")
+        && !padded.contains("/../")
+        && !padded.ends_with("/..")
+        && !padded.contains("/.system_generated/");
     for d in BLOCKED_DIRS {
+        if *d == "/.gemini/" && is_antigravity_user_upload {
+            continue;
+        }
         if padded.contains(d) {
             return Some("credential directory");
         }
     }
-    if padded.ends_with("/.gemini/config/config.json")
+    if padded.ends_with("/local state")
         || padded.ends_with("/.docker/config.json")
         || padded.ends_with("/.cargo/credentials")
         || padded.ends_with("/.cargo/credentials.toml")
-        || padded.ends_with("/user data/local state")
+        || padded.ends_with("/etc/shadow")
+        || padded.ends_with("/etc/gshadow")
+        || padded.ends_with("/etc/master.passwd")
     {
         return Some("config secret file");
     }
@@ -248,14 +289,37 @@ fn check_sensitive_path_str(raw: &str) -> Option<&'static str> {
     const BLOCKED_NAMES: &[&str] = &[
         ".netrc",
         "_netrc",
+        ".curlrc",
+        "_curlrc",
+        ".pgpass",
+        ".htpasswd",
+        ".vault-token",
         ".git-credentials",
         ".npmrc",
         ".pypirc",
+        ".bash_history",
+        ".zsh_history",
+        ".sh_history",
+        ".python_history",
+        ".node_repl_history",
+        "consolehost_history.txt",
         "hosts.yml",
         "cookies",
         "cookies-journal",
         "cookies.txt",
+        "cookies.json",
+        "cookies.sqlite",
+        "cookies.sqlite-wal",
+        "cookies.sqlite-shm",
+        "cookies.binarycookies",
+        "key3.db",
+        "key4.db",
+        "cert9.db",
+        "logins.json",
         "login data",
+        "web data",
+        "login.keychain",
+        "login.keychain-db",
         "keychain.db",
         "ntuser.dat",
         ".local-secrets",
@@ -272,9 +336,19 @@ fn check_sensitive_path_str(raw: &str) -> Option<&'static str> {
         "secrets.yaml",
         "service-account.json",
         "token.json",
+        "terraform.tfstate",
+        "terraform.tfstate.backup",
     ];
     if BLOCKED_NAMES.contains(&base) {
         return Some("credential file");
+    }
+    if base.contains("cookies")
+        && (base.ends_with(".txt") || base.ends_with(".json") || base.ends_with(".sqlite"))
+    {
+        return Some("browser cookie store");
+    }
+    if base.ends_with(".tfstate") || base.ends_with(".tfstate.backup") {
+        return Some("infrastructure state file");
     }
     if base == ".env"
         || (base.starts_with(".env.")
@@ -290,6 +364,12 @@ fn check_sensitive_path_str(raw: &str) -> Option<&'static str> {
         ".p8",
         ".pem",
         ".key",
+        ".ppk",
+        ".keychain",
+        ".keychain-db",
+        ".kdb",
+        ".1pif",
+        ".age",
         ".ovpn",
         ".pass",
         ".kdbx",
@@ -332,6 +412,9 @@ fn is_within_dir(candidate: &Path, root: &Path) -> bool {
 }
 
 pub fn is_sensitive_upload_path(path: &Path) -> Option<&'static str> {
+    if has_forbidden_path_chars(path) {
+        return Some("control character in path");
+    }
     if let Some(reason) = check_sensitive_path_str(&path.to_string_lossy()) {
         return Some(reason);
     }
@@ -340,6 +423,9 @@ pub fn is_sensitive_upload_path(path: &Path) -> Option<&'static str> {
         return Some("credential directory");
     }
     if let Ok(canon) = fs::canonicalize(path) {
+        if has_forbidden_path_chars(&canon) {
+            return Some("control character in path");
+        }
         if let Some(reason) = check_sensitive_path_str(&canon.to_string_lossy()) {
             return Some(reason);
         }
@@ -383,15 +469,28 @@ pub fn is_allowed_google_media_url(url: &str) -> bool {
 
 pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, ClientError> {
     let p = Path::new(file_path);
+    if has_forbidden_path_chars(p) {
+        return Err(ClientError::Network(
+            "upload blocked for security: invalid control character in path".to_string(),
+        ));
+    }
     if let Some(reason) = is_sensitive_upload_path(p) {
         return Err(ClientError::Network(format!(
             "upload blocked for security: sensitive file ({})",
             reason
         )));
     }
-    let meta = fs::metadata(p)
+    let canon_p = fs::canonicalize(p)
         .map_err(|e| ClientError::Network(format!("cannot read file {:?}: {}", p, e)))?;
-    if !meta.is_file() {
+    if let Some(reason) = is_sensitive_upload_path(&canon_p) {
+        return Err(ClientError::Network(format!(
+            "upload blocked for security: sensitive file ({})",
+            reason
+        )));
+    }
+    let meta = fs::symlink_metadata(&canon_p)
+        .map_err(|e| ClientError::Network(format!("cannot read file {:?}: {}", p, e)))?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
         return Err(ClientError::Network(format!("not a regular file: {:?}", p)));
     }
     let len = meta.len();
@@ -400,7 +499,7 @@ pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, Client
     }
     let is_video = is_video_ext(file_path);
     let _temp_guard = if is_video && len > 2 * 1024 * 1024 && len <= 200 * 1024 * 1024 {
-        TempFileGuard(compress_video_for_upload(p, len))
+        TempFileGuard(compress_video_for_upload(&canon_p, len))
     } else {
         TempFileGuard(None)
     };
@@ -422,7 +521,7 @@ pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, Client
             .and_then(|n| n.to_str())
             .unwrap_or("attachment")
             .to_string();
-        (p.to_path_buf(), len, guess_mime_type(file_path), fname)
+        (canon_p, len, guess_mime_type(file_path), fname)
     };
     if upload_len > 25 * 1024 * 1024 {
         let hint = if is_video {
@@ -436,6 +535,11 @@ pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, Client
         )));
     }
     let upload_path_str = upload_path_buf.to_string_lossy().to_string();
+    if has_forbidden_path_chars(Path::new(&upload_path_str)) {
+        return Err(ClientError::Network(
+            "upload blocked for security: invalid control character in path".to_string(),
+        ));
+    }
 
     let mut cfg = String::new();
     cfg.push_str("url = \"https://push.clients6.google.com/upload/\"\n");
@@ -443,6 +547,8 @@ pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, Client
     cfg.push_str("silent\n");
     cfg.push_str("show-error\n");
     cfg.push_str("compressed\n");
+    cfg.push_str("proto = \"=https\"\n");
+    cfg.push_str("proto-redir = \"=https\"\n");
     cfg.push_str("max-time = 90\n");
     cfg.push_str("header = \"Expect:\"\n");
     cfg.push_str("write-out = \"\\n__ZRAGY_HTTP__:%{http_code}\"\n");
@@ -460,7 +566,7 @@ pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, Client
     cfg.push_str(&format!("data-binary = \"@{}\"\n", curl_escape_cfg(&upload_path_str)));
 
     let mut cmd = Command::new("curl");
-    cmd.arg("--config").arg("-");
+    cmd.arg("-q").arg("--config").arg("-");
     if let Ok(ca) = env::var("SSL_CERT_FILE") {
         if !ca.trim().is_empty() {
             cmd.env("SSL_CERT_FILE", ca);
@@ -500,9 +606,8 @@ pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, Client
     }
     if code != 200 || !body.starts_with('/') {
         return Err(ClientError::Network(format!(
-            "upload unexpected HTTP {}: {}",
-            code,
-            &body[..body.len().min(120)]
+            "upload unexpected HTTP {}",
+            code
         )));
     }
     Ok(UploadedFile {
@@ -576,7 +681,7 @@ fn download_google_media_to_tmp(
         ));
 
         let mut cmd = Command::new("curl");
-        cmd.arg("--config").arg("-");
+        cmd.arg("-q").arg("--config").arg("-");
         if let Ok(ca) = env::var("SSL_CERT_FILE") {
             if !ca.trim().is_empty() {
                 cmd.env("SSL_CERT_FILE", ca);
@@ -921,7 +1026,7 @@ pub fn extract_video_thumbnail(mp4_path: &Path, out_dir: &Path) -> Option<PathBu
     for seek in [Some("0.5"), None] {
         let _ = fs::remove_file(&thumb_path);
         let mut cmd = Command::new("ffmpeg");
-        cmd.arg("-y").arg("-loglevel").arg("error");
+        cmd.arg("-nostdin").arg("-y").arg("-loglevel").arg("error");
         if let Some(ss) = seek {
             cmd.arg("-ss").arg(ss);
         }
@@ -934,12 +1039,14 @@ pub fn extract_video_thumbnail(mp4_path: &Path, out_dir: &Path) -> Option<PathBu
             .arg("-q:v")
             .arg("4")
             .arg(&thumb_str)
+            .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         if let Ok(status) = cmd.status() {
             if status.success() {
                 if let Ok(bytes) = fs::read(&thumb_path) {
                     if !bytes.is_empty() && detect_image_ext(&bytes).is_some() {
+                        set_file_mode_0600(&thumb_path);
                         return Some(thumb_path);
                     }
                 }
@@ -1016,6 +1123,7 @@ pub fn poll_and_download_video_to(
         let mut contrib_urls = Vec::new();
         let mut lh3_urls = Vec::new();
         let mut latest_text = String::new();
+        let mut wrb_error_code: Option<u64> = None;
 
         for line in resp.lines() {
             let t = line.trim();
@@ -1030,6 +1138,13 @@ pub fn poll_and_download_video_to(
                 for row in rows {
                     if let Some(arr) = row.as_array() {
                         if arr.get(1).and_then(|v| v.as_str()) == Some("hNvQHb") {
+                            if wrb_error_code.is_none() {
+                                wrb_error_code = arr
+                                    .get(5)
+                                    .and_then(|v| v.as_array())
+                                    .and_then(|a| a.first())
+                                    .and_then(|v| v.as_u64());
+                            }
                             if let Some(payload_str) = arr.get(2).and_then(|v| v.as_str()) {
                                 if let Ok(payload) = parse_json(payload_str) {
                                     collect_veo_video_candidates(
@@ -1089,16 +1204,35 @@ pub fn poll_and_download_video_to(
         }
 
         let lower = latest_text.to_ascii_lowercase();
-        if !lower.is_empty()
-            && !lower.contains("generating your video")
-            && !lower.contains("video is ready")
-            && !lower.contains("check back")
-            && !lower.contains("generated_video_content")
+        let explicit_refusal = [
+            "can't generate",
+            "cannot generate",
+            "unable to generate",
+            "violates",
+            "against our policies",
+            "tidak dapat membuat video",
+            "tidak bisa membuat video",
+            "melanggar kebijakan",
+        ]
+        .iter()
+        .any(|p| lower.contains(p));
+        if wrb_error_code.is_some()
+            || (!latest_text.trim().is_empty()
+                && (crate::gemini_client::is_gemini_generic_error_reply(&latest_text)
+                    || explicit_refusal))
         {
+            let msg = if latest_text.trim().is_empty() {
+                format!(
+                    "Veo poll failed (wrb.fr error code {})",
+                    wrb_error_code.unwrap_or(0)
+                )
+            } else {
+                clean_reply_text(&latest_text)
+            };
             return Ok(VideoGenerationResult {
                 conversation_id: cid.to_string(),
                 status: "failed".to_string(),
-                message: clean_reply_text(&latest_text),
+                message: msg,
                 saved_path: None,
                 thumbnail_path: None,
             });

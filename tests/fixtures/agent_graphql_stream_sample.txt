@@ -1,0 +1,3 @@
+)]}'
+
+[{"data":{"generate":{"conversationId":"c_0000000000000004","requestId":"r_0000000000000004","turn":{"currentTurnIdentifiers":{"conversationId":"c_0000000000000004","requestId":"r_0000000000000004","responseId":"rc_0000000000000005"},"response":{"selectedResponseId":"rc_0000000000000005","modelResponses":[{"responseId":"rc_0000000000000005","markdownResponse":"Agent reply from sanitized GraphQL fixture."}]}}}}}]

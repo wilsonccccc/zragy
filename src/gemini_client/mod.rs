@@ -147,7 +147,7 @@ pub(super) fn curl_request_meta(
     }
 
     let mut cmd = Command::new("curl");
-    cmd.arg("--config").arg("-");
+    cmd.arg("-q").arg("--config").arg("-");
     if let Ok(ca) = env::var("SSL_CERT_FILE") {
         if !ca.trim().is_empty() {
             cmd.env("SSL_CERT_FILE", ca);
@@ -446,7 +446,7 @@ pub fn rotate_google_cookies(cookie: &str) -> Result<(String, bool), String> {
     cfg.push_str("data-raw = \"[000,\\\"-0000000000000000000\\\"]\"\n");
 
     let mut cmd = Command::new("curl");
-    cmd.arg("--config").arg("-");
+    cmd.arg("-q").arg("--config").arg("-");
     if let Ok(ca) = env::var("SSL_CERT_FILE") {
         if !ca.trim().is_empty() {
             cmd.env("SSL_CERT_FILE", ca);
@@ -505,6 +505,14 @@ pub fn rotate_google_cookies(cookie: &str) -> Result<(String, bool), String> {
     Ok(merge_set_cookies(cookie, &set_cookies))
 }
 
+/// Read-only cookie rotation probe (never writes accounts/*.json on disk).
+pub fn probe_fresh_cookie_readonly(cookie: &str) -> Option<String> {
+    match rotate_google_cookies(cookie) {
+        Ok((merged, _)) if !merged.trim().is_empty() => Some(merged),
+        _ => None,
+    }
+}
+
 /// Automatically refresh rotating Google session cookies (`__Secure-1PSIDTS`, `SIDCC`, etc.)
 /// every 15 minutes (or immediately when `force == true`). Never deletes or clears an account.
 pub fn ensure_fresh_account_cookie(base: &Path, acc: &mut Account, force: bool) -> bool {
@@ -527,8 +535,13 @@ pub fn ensure_fresh_account_cookie(base: &Path, acc: &mut Account, force: bool) 
         }
     }
     if force {
+        let profile_key = if acc.email.trim().is_empty() {
+            &acc.id
+        } else {
+            &acc.email
+        };
         if let Ok(fresh_cookie) =
-            crate::desktop_login::refresh_cookies_headless(base, &acc.email, 25)
+            crate::desktop_login::refresh_cookies_headless(base, profile_key, 25)
         {
             if !fresh_cookie.is_empty() {
                 acc.cookie = fresh_cookie;
@@ -610,8 +623,7 @@ pub fn slugify(raw: &str) -> String {
     out.trim_matches('-').to_string()
 }
 
-pub fn sync_models(cookie: &str) -> Result<(SessionMeta, Vec<ModelInfo>), ClientError> {
-    let meta = fetch_session_meta(cookie)?;
+pub fn probe_models_with_meta(cookie: &str, meta: &SessionMeta) -> Result<Vec<ModelInfo>, ClientError> {
     let source_path = if meta.agent_supported {
         "%2Fagent"
     } else {
@@ -644,7 +656,17 @@ pub fn sync_models(cookie: &str) -> Result<(SessionMeta, Vec<ModelInfo>), Client
         None,
         false,
     )?;
-    let models = parse_models_from_batchexecute(&resp);
+    if !resp.contains("wrb.fr") || !resp.contains("otAQ7b") {
+        return Err(ClientError::Parse(
+            "otAQ7b frame missing from batchexecute response".to_string(),
+        ));
+    }
+    Ok(parse_models_from_batchexecute(&resp))
+}
+
+pub fn sync_models(cookie: &str) -> Result<(SessionMeta, Vec<ModelInfo>), ClientError> {
+    let meta = fetch_session_meta(cookie)?;
+    let models = probe_models_with_meta(cookie, &meta)?;
     Ok((meta, models))
 }
 
@@ -835,6 +857,17 @@ pub fn build_stream_inner_payload(
     }
 }
 
+pub fn should_retry_app_generic_error(
+    effective_model_id: &str,
+    conv_id: &str,
+    has_uploaded_files: bool,
+    reply: &ChatReply,
+) -> bool {
+    reply.images.is_empty()
+        && is_gemini_generic_error_reply(&reply.text)
+        && (!effective_model_id.is_empty() || (conv_id.is_empty() && !has_uploaded_files))
+}
+
 pub fn send_chat(
     cookie: &str,
     message: &str,
@@ -902,6 +935,37 @@ pub fn send_chat(
             &uploaded,
             feature_mode,
         )?,
+        Ok(r)
+            if should_retry_app_generic_error(
+                effective_model_id,
+                conv_id,
+                !uploaded.is_empty(),
+                &r,
+            ) =>
+        {
+            match send_chat_once(
+                cookie,
+                message,
+                "",
+                conv_id,
+                req_id,
+                resp_id,
+                context_prefix,
+                &uploaded,
+                feature_mode,
+            ) {
+                Ok(retry_r)
+                    if !retry_r.images.is_empty()
+                        || !is_gemini_generic_error_reply(&retry_r.text) =>
+                {
+                    retry_r
+                }
+                Err(e @ ClientError::RateLimited429(_)) | Err(e @ ClientError::AuthExpired(_)) => {
+                    return Err(e);
+                }
+                _ => r,
+            }
+        }
         other => other?,
     };
 
@@ -1123,17 +1187,22 @@ pub(super) fn collect_generated_images(val: &JsonValue, urls: &mut Vec<String>) 
     }
 }
 
-fn parse_stream_reply(
+pub fn parse_stream_reply(
     raw: &str,
     fallback_conv: &str,
     fallback_req: &str,
     fallback_resp: &str,
 ) -> Result<ChatReply, ClientError> {
-    let mut best_text = String::new();
+    let mut primary_text = String::new();
+    let mut primary_resp_id = String::new();
+    let mut alt_text = String::new();
+    let mut alt_resp_id = String::new();
     let mut conv_id = fallback_conv.to_string();
     let mut req_id = fallback_req.to_string();
     let mut resp_id = fallback_resp.to_string();
+    let mut fallback_cand_resp = String::new();
     let mut image_urls: Vec<String> = Vec::new();
+    let mut wrb_error_code: Option<u64> = None;
 
     for line in raw.lines() {
         let trimmed = line.trim();
@@ -1155,6 +1224,13 @@ fn parse_stream_reply(
             };
             if row.first().and_then(|v| v.as_str()) != Some("wrb.fr") {
                 continue;
+            }
+            if wrb_error_code.is_none() {
+                wrb_error_code = row
+                    .get(5)
+                    .and_then(|v| v.as_array())
+                    .and_then(|a| a.first())
+                    .and_then(|v| v.as_u64());
             }
             let payload_str = match row.get(2).and_then(|v| v.as_str()) {
                 Some(s) => s,
@@ -1178,22 +1254,63 @@ fn parse_stream_reply(
                 }
             }
             if let Some(cands) = payload.as_array().and_then(|a| a.get(4)).and_then(|v| v.as_array()) {
-                if let Some(first_cand) = cands.first().and_then(|v| v.as_array()) {
-                    if let Some(rc) = first_cand.first().and_then(|v| v.as_str()) {
-                        if !rc.is_empty() {
-                            resp_id = rc.to_string();
+                for (cidx, cand_val) in cands.iter().enumerate() {
+                    let cand = match cand_val.as_array() {
+                        Some(c) => c,
+                        None => continue,
+                    };
+                    let cand_rc = cand.first().and_then(|v| v.as_str()).unwrap_or("");
+                    if cidx == 0 && fallback_cand_resp.is_empty() && !cand_rc.is_empty() {
+                        fallback_cand_resp = cand_rc.to_string();
+                    }
+                    let mut cand_text = String::new();
+                    if let Some(parts) = cand.get(1).and_then(|v| v.as_array()) {
+                        let non_empty: Vec<&str> = parts
+                            .iter()
+                            .filter_map(|v| v.as_str())
+                            .filter(|s| !s.is_empty())
+                            .collect();
+                        if !non_empty.is_empty() {
+                            cand_text = non_empty.join("\n");
                         }
                     }
-                    if let Some(parts) = first_cand.get(1).and_then(|v| v.as_array()) {
-                        if let Some(t) = parts.first().and_then(|v| v.as_str()) {
-                            if t.len() >= best_text.len() {
-                                best_text = t.to_string();
+                    if cand_text.is_empty() {
+                        continue;
+                    }
+                    // Always prefer primary candidate (cands[0]) over draft alternatives (cands[1..]).
+                    if cidx == 0 {
+                        if cand_text.len() >= primary_text.len() {
+                            primary_text = cand_text;
+                            if !cand_rc.is_empty() {
+                                primary_resp_id = cand_rc.to_string();
                             }
+                        }
+                    } else if cand_text.len() >= alt_text.len() {
+                        alt_text = cand_text;
+                        if !cand_rc.is_empty() {
+                            alt_resp_id = cand_rc.to_string();
                         }
                     }
                 }
             }
         }
+    }
+
+    let primary_cleaned = clean_reply_text(&primary_text);
+    let mut cleaned = if !primary_cleaned.is_empty() {
+        if !primary_resp_id.is_empty() {
+            resp_id = primary_resp_id;
+        }
+        primary_cleaned
+    } else {
+        if !alt_resp_id.is_empty() {
+            resp_id = alt_resp_id;
+        }
+        clean_reply_text(&alt_text)
+    };
+
+    if resp_id.is_empty() && !fallback_cand_resp.is_empty() {
+        resp_id = fallback_cand_resp;
     }
 
     let images: Vec<GeneratedImage> = image_urls
@@ -1205,10 +1322,18 @@ fn parse_stream_reply(
             saved_path: None,
         })
         .collect();
-    let mut cleaned = clean_reply_text(&best_text);
     if cleaned.is_empty() {
         if !images.is_empty() {
             cleaned = "Gambar berhasil dibuat oleh Gemini Web.".to_string();
+        } else if raw.trim().is_empty() {
+            return Err(ClientError::Parse(
+                "could not extract reply text from Gemini response (empty body)".to_string(),
+            ));
+        } else if let Some(code) = wrb_error_code {
+            return Err(ClientError::Parse(format!(
+                "could not extract reply text from Gemini response (wrb.fr error code {})",
+                code
+            )));
         } else {
             return Err(ClientError::Parse(
                 "could not extract reply text from Gemini response".to_string(),
@@ -1527,12 +1652,53 @@ pub fn is_gemini_generic_error_reply(text: &str) -> bool {
     if trimmed.is_empty() || trimmed.chars().count() > 280 || trimmed.contains("```") {
         return false;
     }
-    let lower = trimmed.to_ascii_lowercase();
+    let normalized = trimmed
+        .replace('\u{2019}', "'")
+        .replace('\u{2018}', "'");
+    let lower = normalized.to_ascii_lowercase();
     let len = lower.chars().count();
-    lower.contains("i seem to be encountering an error")
+    let is_quoted_en_error = lower.contains("\"i encountered an error\"")
+        || lower.contains("'i encountered an error'")
+        || lower.contains("\"i seem to be encountering an error\"");
+    let is_quoted_id_error = lower.contains("\"saya mengalami kesalahan\"")
+        || lower.contains("'saya mengalami kesalahan'");
+
+    lower.contains("i seem to be encountering an error") && !is_quoted_en_error
+        || (!is_quoted_en_error
+            && len <= 180
+            && lower.contains("i encountered an error")
+            && (lower.starts_with("i encountered an error")
+                || lower.starts_with("sorry, i encountered an error")
+                || lower.contains("try again")
+                || lower.contains("doing what you asked")
+                || lower.contains("something else")
+                || lower.contains("processing")
+                || lower.contains("request")
+                || lower.contains("right now")))
+        || (!is_quoted_en_error
+            && len <= 180
+            && lower.contains("encountered an error")
+            && (lower.contains("try again")
+                || lower.contains("doing what you asked")
+                || lower.contains("something else")))
+        || (len <= 180 && lower.contains("error doing what you asked"))
         || lower.contains("can i try something else for you")
         || lower.contains("sepertinya saya mengalami kesalahan")
+        || (!is_quoted_id_error
+            && len <= 180
+            && lower.contains("saya mengalami kesalahan")
+            && (lower.starts_with("saya mengalami kesalahan")
+                || lower.starts_with("maaf, saya mengalami kesalahan")
+                || lower.contains("coba lagi")
+                || lower.contains("hal lain")
+                || lower.contains("memproses")
+                || lower.contains("permintaan")))
         || lower.contains("unable to process your request")
+        || lower.contains("couldn't process your request")
+        || lower.contains("could not process your request")
+        || (len <= 180
+            && (lower.contains("tidak dapat memproses permintaan")
+                || lower.contains("tak dapat memproses permintaan")))
         || (len <= 160
             && lower.contains("something went wrong")
             && (lower.contains("try again")
@@ -1545,6 +1711,9 @@ pub fn is_gemini_generic_error_reply(text: &str) -> bool {
             && (lower.contains("coba lagi")
                 || lower.contains("sesuatu yang lain")
                 || lower.contains("tidak dapat memproses")))
+        || (len <= 160
+            && lower.contains("ada yang tidak beres")
+            && lower.contains("coba lagi"))
         || (len <= 180
             && lower.contains("having trouble")
             && (lower.contains("try again") || lower.contains("right now")))
@@ -1640,6 +1809,123 @@ pub fn looks_like_image_request(prompt: &str) -> bool {
     let has_asset = has_picture || tokens.iter().any(|t| ASSET_TOKENS.contains(t));
     let has_verb = tokens.iter().any(|t| VERB_TOKENS.contains(t));
     has_asset && has_verb
+}
+
+pub fn looks_like_image_request_with_media(prompt: &str, has_media: bool) -> bool {
+    if !has_media {
+        return looks_like_image_request(prompt);
+    }
+    if prompt.contains("```") {
+        return false;
+    }
+    let lower = prompt.to_ascii_lowercase();
+    let tokens: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .collect();
+    if tokens.is_empty() {
+        return false;
+    }
+
+    const CREATE_PHRASES: &[&str] = &[
+        "edit image",
+        "edit photo",
+        "edit gambar",
+        "edit foto",
+        "ubah gambar",
+        "ubah foto",
+        "ganti background",
+        "remove background",
+        "hapus background",
+        "generate image",
+        "generate an image",
+        "create image",
+        "create an image",
+        "make an image",
+        "render image",
+        "mock-up",
+    ];
+    if CREATE_PHRASES.iter().any(|p| lower.contains(p)) {
+        return true;
+    }
+
+    const UNAMBIGUOUS_VISUAL_TOKENS: &[&str] = &[
+        "restyle",
+        "upscale",
+        "redraw",
+        "gambarkan",
+        "lukisan",
+        "ilustrasi",
+        "mockup",
+        "wallpaper",
+    ];
+    if tokens.iter().any(|t| UNAMBIGUOUS_VISUAL_TOKENS.contains(t)) {
+        return true;
+    }
+
+    const EDIT_VERBS: &[&str] = &[
+        "edit",
+        "ubah",
+        "ganti",
+        "buat",
+        "buatkan",
+        "bikin",
+        "bikinkan",
+        "generate",
+        "create",
+        "desain",
+        "desainkan",
+        "render",
+        "variation",
+        "variasi",
+        "hilangkan",
+        "hapus",
+        "remove",
+        "jadikan",
+        "warnai",
+        "perjelas",
+        "enhance",
+        "blur",
+        "crop",
+        "resize",
+    ];
+    // Intentionally excludes non-visual/Q&A nouns like "screenshot", "komentar", "balasan", "post".
+    const VISUAL_TARGETS: &[&str] = &[
+        "gambar",
+        "gambarnya",
+        "foto",
+        "fotonya",
+        "image",
+        "photo",
+        "picture",
+        "background",
+        "latar",
+        "warna",
+        "color",
+        "style",
+        "gaya",
+        "logo",
+        "logonya",
+        "ikon",
+        "icon",
+        "poster",
+        "banner",
+        "thumbnail",
+        "avatar",
+        "objek",
+        "object",
+        "watermark",
+        "lighting",
+        "pencahayaan",
+        "kartun",
+        "anime",
+        "3d",
+        "sketsa",
+        "sketch",
+    ];
+    let has_verb = tokens.iter().any(|t| EDIT_VERBS.contains(t));
+    let has_target = tokens.iter().any(|t| VISUAL_TARGETS.contains(t));
+    has_verb && has_target
 }
 
 pub fn url_encode(s: &str) -> String {
