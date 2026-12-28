@@ -240,6 +240,8 @@ def audit_plugin_skills_and_rules(root_dir, label):
             fail(f"{label}: skills/{folder}/SKILL.md missing")
         with open(md_path, "r", encoding="utf-8") as f:
             raw = f.read()
+        if "<!-- zragy-dynamic-model -->" in raw:
+            fail(f"{label}: skills/{folder}/SKILL.md is a generated dynamic model skill and must not be packaged")
         fm = parse_frontmatter(raw)
         if fm is None:
             fail(f"{label}: skills/{folder}/SKILL.md missing YAML frontmatter")
@@ -535,8 +537,12 @@ forbidden_exts = (".keystore", ".jks", ".pass")
 skip_exts = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".zip", ".tar", ".gz", ".exe")
 
 secret_patterns = [
-    ("google_psid_cookie", re.compile(r"__Secure-1PSID=(?!FAKE_|dummy_|orig_)[A-Za-z0-9._-]{20,}")),
-    ("github_classic_token", re.compile(r"gh[po]_[A-Za-z0-9]{20,}")),
+    ("google_psid_cookie", re.compile(r"__Secure-[13]PSID=(?!FAKE_|dummy_|orig_)[A-Za-z0-9._-]{20,}")),
+    ("google_aux_cookie", re.compile(r"(?:SAPISID|SIDCC|OSID|LSID)=(?!FAKE_|dummy_|orig_)[A-Za-z0-9._-]{20,}")),
+    ("google_snlm0e_token", re.compile(r'"SNlM0e"\s*:\s*"(?!FAKE_|dummy_)[A-Za-z0-9:_-]{20,}"')),
+    ("google_oauth_token", re.compile(r"ya29\.[A-Za-z0-9._-]{20,}")),
+    ("google_oauth_secret", re.compile(r"GOCSPX-[A-Za-z0-9_-]{16,}")),
+    ("github_classic_token", re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}")),
     ("github_fine_token", re.compile(r"github_pat_[A-Za-z0-9_]{20,}")),
     ("private_key_block", re.compile("-----BEGIN " + r"(?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
     ("google_api_key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),

@@ -3,4 +3,15 @@
 /bin/
 *.tmp
 *.tmp.*
+*.bak.*
 .DS_Store
+/skills/zragy-*/
+!/skills/zragy-banana/
+!/skills/zragy-doctor/
+!/skills/zragy-login/
+!/skills/zragy-logout/
+!/skills/zragy-off/
+!/skills/zragy-reset/
+!/skills/zragy-setup/
+!/skills/zragy-status/
+!/skills/zragy-veo/

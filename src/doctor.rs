@@ -1,9 +1,13 @@
 // Cross-platform ZRagy diagnostics (Pure Rust std-only, Apache-2.0).
 
-use crate::gemini_client::{ensure_fresh_account_cookie, fetch_session_meta};
+use crate::gemini_client::{
+    fetch_graphql_xsrf, fetch_session_meta, is_valid_mode_id, probe_fresh_cookie_readonly,
+    probe_models_with_meta, ClientError,
+};
 use crate::json::{obj, parse_json, JsonValue};
 use crate::storage::{
-    load_accounts, load_config, now_ms, pick_ready_account, preview_cache_dir, resolve_plugin_dir,
+    count_corrupt_account_files, default_user_home, load_accounts, load_config, now_ms,
+    pick_ready_account, preview_cache_dir, resolve_plugin_dir,
 };
 use std::env;
 use std::fs;
@@ -204,21 +208,70 @@ fn extract_command_executable(cmd: &str) -> String {
     trimmed[..end].to_string()
 }
 
+fn is_android_zr_plugin_path(pdir: &Path) -> bool {
+    let norm = pdir.to_string_lossy().replace('\\', "/");
+    norm.contains("/com.agy.zr/files/.gemini/config/plugins/")
+        || norm.contains("/com.agy.zr/files/.agents/plugins/")
+}
+
+fn is_win_drive_abs(path_norm: &str) -> bool {
+    let b = path_norm.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'/'
+}
+
+fn strip_outer_matching_quotes(raw: &str) -> &str {
+    let t = raw.trim();
+    if t.len() >= 2 {
+        let bytes = t.as_bytes();
+        if (bytes[0] == b'"' && bytes[bytes.len() - 1] == b'"')
+            || (bytes[0] == b'\'' && bytes[bytes.len() - 1] == b'\'')
+        {
+            return &t[1..t.len() - 1];
+        }
+    }
+    t
+}
+
 fn has_sh_on_path() -> bool {
     #[cfg(unix)]
     {
-        if Path::new("/bin/sh").is_file() || Path::new("/system/bin/sh").is_file() {
+        if is_executable(Path::new("/bin/sh")) || is_executable(Path::new("/system/bin/sh")) {
             return true;
         }
     }
     if let Some(path_var) = env::var_os("PATH") {
         for dir in env::split_paths(&path_var) {
-            if dir.join(exe_name("sh")).is_file() || dir.join("sh").is_file() {
+            let cand1 = dir.join(exe_name("sh"));
+            let cand2 = dir.join("sh");
+            if is_executable(&cand1) || is_executable(&cand2) {
                 return true;
             }
         }
     }
     false
+}
+
+fn has_usable_posix_sh_on_path() -> bool {
+    #[cfg(not(windows))]
+    {
+        has_sh_on_path()
+    }
+    #[cfg(windows)]
+    {
+        if let Some(path_var) = env::var_os("PATH") {
+            for dir in env::split_paths(&path_var) {
+                let d_lc = dir.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+                // Reject System32 / WindowsApps stubs (WSL launchers download ELF binaries on Windows).
+                if d_lc.contains("/windows/system32") || d_lc.contains("/windowsapps") {
+                    continue;
+                }
+                if dir.join("sh.exe").is_file() || dir.join("sh").is_file() {
+                    return true;
+                }
+            }
+        }
+        false
+    }
 }
 
 fn strip_code_spans_and_fences(raw: &str) -> String {
@@ -235,13 +288,28 @@ fn strip_code_spans_and_fences(raw: &str) -> String {
             out.push('\n');
             continue;
         }
-        let mut in_tick = false;
-        for ch in line.chars() {
-            if ch == '`' {
-                in_tick = !in_tick;
-            } else if !in_tick {
-                out.push(ch);
+        let chars: Vec<char> = line.chars().collect();
+        let mut i = 0usize;
+        let mut tick_run = 0usize;
+        while i < chars.len() {
+            if chars[i] == '`' {
+                let mut j = i;
+                while j < chars.len() && chars[j] == '`' {
+                    j += 1;
+                }
+                let run = j - i;
+                if tick_run == 0 {
+                    tick_run = run;
+                } else if run == tick_run {
+                    tick_run = 0;
+                }
+                i = j;
+                continue;
             }
+            if tick_run == 0 {
+                out.push(chars[i]);
+            }
+            i += 1;
         }
         out.push('\n');
     }
@@ -253,7 +321,20 @@ fn check_relative_md_links(skill_dir: &Path, body: &str, folder: &str, issues: &
     let mut rest = scrubbed.as_str();
     while let Some(open) = rest.find("](") {
         let after = &rest[open + 2..];
-        let Some(close) = after.find(')') else {
+        let mut depth = 0usize;
+        let mut close_idx = None;
+        for (idx, ch) in after.char_indices() {
+            if ch == '(' {
+                depth += 1;
+            } else if ch == ')' {
+                if depth == 0 {
+                    close_idx = Some(idx);
+                    break;
+                }
+                depth -= 1;
+            }
+        }
+        let Some(close) = close_idx else {
             break;
         };
         let target = after[..close].trim();
@@ -331,6 +412,9 @@ fn audit_rules_and_skills(plugin_dir: &Path) -> (ContextAudit, DoctorCheck) {
                 None => continue,
             };
             if folder.starts_with('.') {
+                audit
+                    .issues
+                    .push(format!("{}: unexpected hidden directory in skills/", folder));
                 continue;
             }
             let md_path = dir.join("SKILL.md");
@@ -355,27 +439,27 @@ fn audit_rules_and_skills(plugin_dir: &Path) -> (ContextAudit, DoctorCheck) {
                             folder, name
                         ));
                     }
+                    let desc_chars = desc.chars().count();
                     if desc.is_empty() {
                         audit.issues.push(format!("{}: empty description", folder));
-                    } else if desc.len() > 115 {
+                    } else if desc_chars > 115 {
                         audit.issues.push(format!(
                             "{}: description too long ({} > 115 chars)",
-                            folder,
-                            desc.len()
+                            folder, desc_chars
                         ));
-                    }
-                    for bad in &forbidden {
-                        if desc.contains(bad) || raw.contains(bad) {
-                            audit
-                                .issues
-                                .push(format!("{}: contains forbidden token `{}`", folder, bad));
-                        }
                     }
                 }
                 None => {
                     audit
                         .issues
                         .push(format!("{}: missing YAML frontmatter", folder));
+                }
+            }
+            for bad in &forbidden {
+                if raw.contains(bad) {
+                    audit
+                        .issues
+                        .push(format!("{}: contains forbidden token `{}`", folder, bad));
                 }
             }
             if raw.contains('\u{2014}') {
@@ -393,6 +477,22 @@ fn audit_rules_and_skills(plugin_dir: &Path) -> (ContextAudit, DoctorCheck) {
         }
     } else {
         audit.issues.push("skills/ directory missing".to_string());
+    }
+
+    if is_android_zr_plugin_path(plugin_dir) {
+        if plugin_dir.join("scripts").exists() {
+            audit
+                .issues
+                .push("Android ZR plugin should not contain Desktop scripts/ directory".to_string());
+        }
+        for desk_skill in ["zragy-login", "zragy-logout", "zragy-setup"] {
+            if plugin_dir.join("skills").join(desk_skill).exists() {
+                audit.issues.push(format!(
+                    "Android ZR plugin should not contain Desktop skill `{}`",
+                    desk_skill
+                ));
+            }
+        }
     }
 
     audit.skills_est_tokens = est_tokens(audit.skills_frontmatter_bytes);
@@ -421,31 +521,53 @@ fn audit_rules_and_skills(plugin_dir: &Path) -> (ContextAudit, DoctorCheck) {
     (audit, check)
 }
 
-fn check_command_target(plugin_dir: &Path, base: &Path, cmd: &str) -> Result<String, String> {
+fn check_command_target(plugin_dir: &Path, _base: &Path, cmd: &str) -> Result<String, String> {
     let trimmed = cmd.trim();
     if trimmed.is_empty() {
         return Err("empty command".to_string());
-    }
-    let norm = trimmed.replace('\\', "/");
-    if norm.contains("zragy-run.sh") {
-        let script = plugin_dir.join("scripts").join("zragy-run.sh");
-        if !script.is_file() {
-            return Err(format!("missing wrapper script {:?}", script));
-        }
-        if cfg!(windows) && !has_sh_on_path() {
-            return Err(
-                "Windows requires running /zragy-setup (scripts\\zragy-setup.cmd)".to_string(),
-            );
-        }
-        return Ok(format!("wrapper `{}` present", norm));
     }
     let exe = extract_command_executable(trimmed);
     if exe.is_empty() {
         return Err("empty executable in command".to_string());
     }
     let exe_norm = exe.replace('\\', "/");
+    let norm = trimmed.replace('\\', "/");
+    if norm.contains("zragy-run.sh") {
+        if is_android_zr_plugin_path(plugin_dir) {
+            return Err("Android ZR plugin must use ./bin/zragy-hook (not zragy-run.sh)".to_string());
+        }
+        let script = plugin_dir.join("scripts").join("zragy-run.sh");
+        if !script.is_file() {
+            return Err(format!("missing wrapper script {:?}", script));
+        }
+        if !norm.contains("zragy-hook") {
+            return Err("wrapper command missing `zragy-hook` argument".to_string());
+        }
+        if exe_norm == "sh" || exe_norm.ends_with("/sh") || exe_norm.ends_with("/sh.exe") {
+            if Path::new(&exe).is_absolute() || is_win_drive_abs(&exe_norm) {
+                if !is_executable(Path::new(&exe)) {
+                    return Err(format!("shell interpreter not executable: `{}`", exe));
+                }
+            } else if cfg!(windows) {
+                if !has_usable_posix_sh_on_path() {
+                    return Err(
+                        "Windows requires running /zragy-setup (scripts\\zragy-setup.cmd)".to_string(),
+                    );
+                }
+            } else if !has_sh_on_path() {
+                return Err("`sh` interpreter not found on PATH".to_string());
+            }
+        } else if cfg!(windows) {
+            return Err(
+                "Windows requires running /zragy-setup (scripts\\zragy-setup.cmd)".to_string(),
+            );
+        } else if !is_executable(&script) {
+            return Err("wrapper script `scripts/zragy-run.sh` is not executable".to_string());
+        }
+        return Ok(format!("wrapper `{}` resolved", norm));
+    }
     let rel = exe_norm.trim_start_matches("./");
-    let candidate = if Path::new(&exe).is_absolute() {
+    let candidate = if Path::new(&exe).is_absolute() || is_win_drive_abs(&exe_norm) {
         PathBuf::from(&exe)
     } else {
         plugin_dir.join(rel)
@@ -456,10 +578,6 @@ fn check_command_target(plugin_dir: &Path, base: &Path, cmd: &str) -> Result<Str
         }
         return Err(format!("target `{}` is not executable", exe));
     }
-    let base_bin = base.join("bin").join(exe_name("zragy-hook"));
-    if exe_norm.contains("zragy-hook") && base_bin.is_file() && is_executable(&base_bin) {
-        return Ok(format!("fallback binary `{}` executable", base_bin.display()));
-    }
     Err(format!("command target missing: `{}`", exe))
 }
 
@@ -469,10 +587,7 @@ pub fn run_doctor(
     check_network: bool,
 ) -> DoctorReport {
     let home_buf = if plugin_dir_override.is_none() {
-        env::var("HOME")
-            .or_else(|_| env::var("USERPROFILE"))
-            .ok()
-            .map(PathBuf::from)
+        default_user_home()
     } else {
         None
     };
@@ -490,44 +605,89 @@ pub fn run_doctor_with_home(
         .map(PathBuf::from)
         .or_else(resolve_plugin_dir);
 
-    // 1. Home dir check
-    if base.is_dir() {
-        #[cfg(unix)]
-        {
-            if let Some(m) = unix_mode(base) {
-                if m & 0o077 != 0 {
+    // 1. Home dir & sensitive path permissions check
+    match fs::symlink_metadata(base) {
+        Ok(sm) if sm.file_type().is_symlink() => checks.push(DoctorCheck {
+            id: "home_dir".to_string(),
+            status: "fail",
+            summary: "home_dir is a symlink (refused for security)".to_string(),
+        }),
+        Ok(sm) if sm.file_type().is_dir() => {
+            #[cfg(unix)]
+            {
+                let mut warns = Vec::new();
+                if let Some(m) = unix_mode(base) {
+                    if m & 0o077 != 0 {
+                        warns.push(format!("root mode {:o}", m));
+                    }
+                }
+                for sub in ["accounts", "relays", "cache", "cache/previews", "profiles"] {
+                    let p = base.join(sub);
+                    if let Ok(mmeta) = fs::symlink_metadata(&p) {
+                        if mmeta.file_type().is_symlink() {
+                            warns.push(format!("{} is symlink", sub));
+                        } else if mmeta.file_type().is_dir() {
+                            if let Some(m) = unix_mode(&p) {
+                                if m & 0o077 != 0 {
+                                    warns.push(format!("{} mode {:o}", sub, m));
+                                }
+                            }
+                        }
+                    }
+                }
+                let cfg_p = base.join("config.json");
+                if cfg_p.is_file() {
+                    if let Some(m) = unix_mode(&cfg_p) {
+                        if m & 0o077 != 0 {
+                            warns.push(format!("config.json mode {:o}", m));
+                        }
+                    }
+                }
+                if let Ok(entries) = fs::read_dir(base.join("relays")) {
+                    for entry in entries.flatten() {
+                        let p = entry.path();
+                        if p.extension().and_then(|e| e.to_str()) == Some("json") {
+                            if let Some(m) = unix_mode(&p) {
+                                if m & 0o077 != 0 {
+                                    warns.push(format!(
+                                        "relays/{} mode {:o}",
+                                        p.file_name().and_then(|n| n.to_str()).unwrap_or("?"),
+                                        m
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+                if warns.is_empty() {
                     checks.push(DoctorCheck {
                         id: "home_dir".to_string(),
-                        status: "warn",
-                        summary: format!("mode {:o} is broader than 700", m),
+                        status: "pass",
+                        summary: format!(
+                            "present (mode {:o}, subdirs/config locked)",
+                            unix_mode(base).unwrap_or(0o700)
+                        ),
                     });
                 } else {
                     checks.push(DoctorCheck {
                         id: "home_dir".to_string(),
-                        status: "pass",
-                        summary: format!("present (mode {:o})", m),
+                        status: "warn",
+                        summary: format!("permissions broader than 700/600: {}", warns.join(", ")),
                     });
                 }
-            } else {
-                checks.push(DoctorCheck {
-                    id: "home_dir".to_string(),
-                    status: "pass",
-                    summary: "present".to_string(),
-                });
             }
+            #[cfg(not(unix))]
+            checks.push(DoctorCheck {
+                id: "home_dir".to_string(),
+                status: "pass",
+                summary: "present".to_string(),
+            });
         }
-        #[cfg(not(unix))]
-        checks.push(DoctorCheck {
-            id: "home_dir".to_string(),
-            status: "pass",
-            summary: "present".to_string(),
-        });
-    } else {
-        checks.push(DoctorCheck {
+        _ => checks.push(DoctorCheck {
             id: "home_dir".to_string(),
             status: "warn",
             summary: "directory not initialized yet".to_string(),
-        });
+        }),
     }
 
     // 2. Legacy / duplicate install conflict check
@@ -548,11 +708,18 @@ pub fn run_doctor_with_home(
             conflicts.push(format!("legacy {}", legacy.display()));
         }
         if global_cfg.is_dir() && agents_cfg.is_dir() {
-            conflicts.push(format!(
-                "duplicate {} and {}",
-                global_cfg.display(),
-                agents_cfg.display()
-            ));
+            let same_target = fs::canonicalize(&global_cfg)
+                .ok()
+                .zip(fs::canonicalize(&agents_cfg).ok())
+                .map(|(a, b)| a == b)
+                .unwrap_or(false);
+            if !same_target {
+                conflicts.push(format!(
+                    "duplicate {} and {}",
+                    global_cfg.display(),
+                    agents_cfg.display()
+                ));
+            }
         }
         if conflicts.is_empty() {
             checks.push(DoctorCheck {
@@ -574,12 +741,29 @@ pub fn run_doctor_with_home(
     // 3-7. Plugin directory checks
     match plugin_dir.as_deref() {
         Some(pdir) if pdir.is_dir() => {
+            let mut manifest_ver = env!("CARGO_PKG_VERSION").to_string();
             // 3. plugin.json
             let pj_path = pdir.join("plugin.json");
             match fs::read_to_string(&pj_path).ok().and_then(|s| parse_json(&s).ok()) {
                 Some(pj) => {
+                    let pname = pj.get("name").and_then(|v| v.as_str()).unwrap_or("");
                     let ver = pj.get("version").and_then(|v| v.as_str()).unwrap_or("");
-                    if ver == env!("CARGO_PKG_VERSION") {
+                    if !ver.is_empty() {
+                        manifest_ver = ver.to_string();
+                    }
+                    if pname != "zragy" {
+                        checks.push(DoctorCheck {
+                            id: "plugin_manifest".to_string(),
+                            status: "fail",
+                            summary: format!("plugin.json name `{}` != `zragy`", pname),
+                        });
+                    } else if ver.is_empty() {
+                        checks.push(DoctorCheck {
+                            id: "plugin_manifest".to_string(),
+                            status: "fail",
+                            summary: "plugin.json version is empty".to_string(),
+                        });
+                    } else if ver == env!("CARGO_PKG_VERSION") {
                         checks.push(DoctorCheck {
                             id: "plugin_manifest".to_string(),
                             status: "pass",
@@ -618,10 +802,23 @@ pub fn run_doctor_with_home(
                         .and_then(|a| a.first());
                     match pre {
                         Some(entry) => {
+                            let htype = entry
+                                .get("type")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("command");
                             let timeout =
                                 entry.get("timeout").and_then(|v| v.as_u64()).unwrap_or(0);
                             let cmd = entry.get("command").and_then(|v| v.as_str()).unwrap_or("");
-                            if timeout < 180 {
+                            if htype != "command" {
+                                checks.push(DoctorCheck {
+                                    id: "hooks_config".to_string(),
+                                    status: "fail",
+                                    summary: format!(
+                                        "PreInvocation type `{}` != `command`",
+                                        htype
+                                    ),
+                                });
+                            } else if timeout < 180 {
                                 checks.push(DoctorCheck {
                                     id: "hooks_config".to_string(),
                                     status: "fail",
@@ -656,7 +853,7 @@ pub fn run_doctor_with_home(
                 }),
             }
 
-            // 5. mcp_config.json
+            // 5. mcp_config.json (never split `command` on spaces; JSON field is a single executable path)
             let mcp_path = pdir.join("mcp_config.json");
             match fs::read_to_string(&mcp_path)
                 .ok()
@@ -678,68 +875,99 @@ pub fn run_doctor_with_home(
                                 .join(" ")
                         })
                         .unwrap_or_default();
-                    if cmd.trim().is_empty() {
+                    let cmd_trimmed = strip_outer_matching_quotes(cmd);
+                    if cmd_trimmed.is_empty() {
                         checks.push(DoctorCheck {
                             id: "mcp_config".to_string(),
                             status: "fail",
                             summary: "mcpServers.zragy.command missing".to_string(),
                         });
                     } else {
-                        let exe = extract_command_executable(cmd);
-                        let exe_norm = exe.replace('\\', "/");
-                        let combined = format!("{} {}", cmd, args_joined).replace('\\', "/");
-                        if combined.contains("zragy-run.sh") || combined.contains("zragy-mcp") {
-                            if cfg!(windows)
-                                && (exe_norm == "sh" || exe_norm.ends_with("/sh"))
-                                && !has_sh_on_path()
+                        let cmd_norm = cmd_trimmed.replace('\\', "/");
+                        let args_norm = args_joined.replace('\\', "/");
+                        let is_sh = cmd_norm == "sh"
+                            || cmd_norm.ends_with("/sh")
+                            || cmd_norm.ends_with("/sh.exe");
+                        if is_sh {
+                            let shell_ok = if Path::new(cmd_trimmed).is_absolute()
+                                || is_win_drive_abs(&cmd_norm)
+                            {
+                                is_executable(Path::new(cmd_trimmed))
+                            } else if cfg!(windows) {
+                                has_usable_posix_sh_on_path()
+                            } else {
+                                has_sh_on_path()
+                            };
+                            if !shell_ok {
+                                let msg = if cfg!(windows) {
+                                    "Windows requires running /zragy-setup (scripts\\zragy-setup.cmd)".to_string()
+                                } else {
+                                    format!("MCP shell interpreter missing or not executable: `{}`", cmd_trimmed)
+                                };
+                                checks.push(DoctorCheck {
+                                    id: "mcp_config".to_string(),
+                                    status: "fail",
+                                    summary: msg,
+                                });
+                            } else if is_android_zr_plugin_path(pdir)
+                                && args_norm.contains("zragy-run.sh")
                             {
                                 checks.push(DoctorCheck {
                                     id: "mcp_config".to_string(),
                                     status: "fail",
-                                    summary: "Windows requires running /zragy-setup (scripts\\zragy-setup.cmd)".to_string(),
+                                    summary: "Android ZR plugin MCP must not invoke zragy-run.sh".to_string(),
                                 });
                             } else {
-                                let has_wrapper = combined.contains("zragy-run.sh")
+                                let refs_zragy = args_norm.contains("zragy-run.sh")
+                                    || args_norm.contains("zragy-mcp");
+                                let has_wrapper = args_norm.contains("zragy-run.sh")
                                     && pdir.join("scripts").join("zragy-run.sh").is_file();
-                                let has_bundled = is_executable(&pdir.join("bin").join(exe_name("zragy-mcp")));
-                                let has_cached = is_executable(&base.join("bin").join(exe_name("zragy-mcp")));
-                                let has_direct_abs = Path::new(&exe).is_absolute()
-                                    && Path::new(&exe).is_file()
-                                    && !exe_norm.ends_with("/sh");
-                                let has_direct_rel = pdir.join(exe_norm.trim_start_matches("./")).is_file()
-                                    && exe_norm != "sh";
-                                if has_wrapper || has_bundled || has_cached || has_direct_abs || has_direct_rel {
+                                let has_bundled =
+                                    is_executable(&pdir.join("bin").join(exe_name("zragy-mcp")));
+                                let has_cached =
+                                    is_executable(&base.join("bin").join(exe_name("zragy-mcp")));
+                                if refs_zragy && (has_wrapper || has_bundled || has_cached) {
                                     checks.push(DoctorCheck {
                                         id: "mcp_config".to_string(),
                                         status: "pass",
-                                        summary: format!("command `{}` resolved", exe),
+                                        summary: format!("command `{}` resolved", cmd_trimmed),
                                     });
                                 } else {
                                     checks.push(DoctorCheck {
                                         id: "mcp_config".to_string(),
                                         status: "fail",
-                                        summary: format!("command target missing: `{}`", cmd),
+                                        summary: format!(
+                                            "MCP shell args target missing or invalid for `{}`",
+                                            cmd_trimmed
+                                        ),
                                     });
                                 }
                             }
                         } else {
-                            let ok = if Path::new(&exe).is_absolute() {
-                                Path::new(&exe).is_file()
+                            let candidate = if Path::new(cmd_trimmed).is_absolute()
+                                || is_win_drive_abs(&cmd_norm)
+                            {
+                                PathBuf::from(cmd_trimmed)
                             } else {
-                                pdir.join(exe_norm.trim_start_matches("./")).is_file()
-                                    || base.join("bin").join(exe_name("zragy-mcp")).is_file()
+                                pdir.join(cmd_norm.trim_start_matches("./"))
                             };
-                            if ok {
+                            if candidate.is_file() && is_executable(&candidate) {
                                 checks.push(DoctorCheck {
                                     id: "mcp_config".to_string(),
                                     status: "pass",
-                                    summary: format!("command `{}` resolved", exe),
+                                    summary: format!("command `{}` executable", cmd_trimmed),
+                                });
+                            } else if candidate.is_file() {
+                                checks.push(DoctorCheck {
+                                    id: "mcp_config".to_string(),
+                                    status: "fail",
+                                    summary: format!("command `{}` is not executable", cmd_trimmed),
                                 });
                             } else {
                                 checks.push(DoctorCheck {
                                     id: "mcp_config".to_string(),
                                     status: "fail",
-                                    summary: format!("command target missing: `{}`", exe),
+                                    summary: format!("command target missing: `{}`", cmd_trimmed),
                                 });
                             }
                         }
@@ -752,14 +980,23 @@ pub fn run_doctor_with_home(
                 }),
             }
 
-            // 6. Binaries check
+            // 6. Binaries check (skip empty plugin bin/ dir so Desktop cache bin/ is checked accurately)
             let bundled_bin = pdir.join("bin");
-            let bin_root = if bundled_bin.is_dir() {
-                Some(bundled_bin)
-            } else if base.join("bin").is_dir() {
-                Some(base.join("bin"))
+            let bundled_non_empty = bundled_bin.is_dir()
+                && fs::read_dir(&bundled_bin)
+                    .map(|mut it| it.next().is_some())
+                    .unwrap_or(false);
+            let cached_bin = base.join("bin");
+            let cached_non_empty = cached_bin.is_dir()
+                && fs::read_dir(&cached_bin)
+                    .map(|mut it| it.next().is_some())
+                    .unwrap_or(false);
+            let (bin_root, is_cached_root) = if bundled_non_empty {
+                (Some(bundled_bin), false)
+            } else if cached_non_empty {
+                (Some(cached_bin), true)
             } else {
-                None
+                (None, false)
             };
             if let Some(bdir) = bin_root {
                 let mut bad = Vec::new();
@@ -771,25 +1008,55 @@ pub fn run_doctor_with_home(
                         bad.push(format!("not executable {}", name));
                     }
                 }
-                if bad.is_empty() {
-                    checks.push(DoctorCheck {
-                        id: "binaries".to_string(),
-                        status: "pass",
-                        summary: format!("3/3 binaries ready in `{}`", bdir.display()),
-                    });
-                } else {
+                if !bad.is_empty() {
                     checks.push(DoctorCheck {
                         id: "binaries".to_string(),
                         status: "fail",
                         summary: bad.join(", "),
                     });
+                } else if is_cached_root {
+                    let ver_file = bdir.join(".version");
+                    let cached_ver = fs::read_to_string(&ver_file)
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string();
+                    if !cached_ver.is_empty() && cached_ver != manifest_ver {
+                        checks.push(DoctorCheck {
+                            id: "binaries".to_string(),
+                            status: "warn",
+                            summary: format!(
+                                "cached binaries version `{}` != plugin `{}`",
+                                cached_ver, manifest_ver
+                            ),
+                        });
+                    } else {
+                        checks.push(DoctorCheck {
+                            id: "binaries".to_string(),
+                            status: "pass",
+                            summary: format!("3/3 binaries ready in `{}`", bdir.display()),
+                        });
+                    }
+                } else {
+                    checks.push(DoctorCheck {
+                        id: "binaries".to_string(),
+                        status: "pass",
+                        summary: format!("3/3 binaries ready in `{}`", bdir.display()),
+                    });
                 }
             } else if pdir.join("scripts").join("zragy-run.sh").is_file() {
-                checks.push(DoctorCheck {
-                    id: "binaries".to_string(),
-                    status: "pass",
-                    summary: "bootstrap wrapper `scripts/zragy-run.sh` present".to_string(),
-                });
+                if is_android_zr_plugin_path(pdir) {
+                    checks.push(DoctorCheck {
+                        id: "binaries".to_string(),
+                        status: "fail",
+                        summary: "Android ZR plugin missing bundled bin/ binaries".to_string(),
+                    });
+                } else {
+                    checks.push(DoctorCheck {
+                        id: "binaries".to_string(),
+                        status: "pass",
+                        summary: "bootstrap wrapper `scripts/zragy-run.sh` present (run /zragy-setup to pre-install)".to_string(),
+                    });
+                }
             } else {
                 checks.push(DoctorCheck {
                     id: "binaries".to_string(),
@@ -812,7 +1079,8 @@ pub fn run_doctor_with_home(
 
     // 8. Accounts & preview cache (never prints cookies)
     let cfg = load_config(base);
-    let mut accounts = load_accounts(base);
+    let accounts = load_accounts(base);
+    let corrupt_accounts = count_corrupt_account_files(base);
     let now = now_ms();
     let ready_count = accounts
         .iter()
@@ -822,11 +1090,24 @@ pub fn run_doctor_with_home(
         .iter()
         .filter(|a| a.cooldown_until_ms > now)
         .count();
+    let dangling_active = !cfg.active_account_id.is_empty()
+        && !accounts.iter().any(|a| a.id == cfg.active_account_id);
     let perm_warns: Vec<String> = {
         #[cfg(unix)]
         {
             let mut warns = Vec::new();
             let acc_dir = base.join("accounts");
+            if let Ok(dm) = fs::symlink_metadata(&acc_dir) {
+                if dm.file_type().is_symlink() {
+                    warns.push("accounts dir is symlink".to_string());
+                } else if dm.file_type().is_dir() {
+                    if let Some(m) = unix_mode(&acc_dir) {
+                        if m & 0o077 != 0 {
+                            warns.push(format!("accounts/ mode {:o}", m));
+                        }
+                    }
+                }
+            }
             if let Ok(entries) = fs::read_dir(&acc_dir) {
                 for entry in entries.flatten() {
                     let p = entry.path();
@@ -852,13 +1133,15 @@ pub fn run_doctor_with_home(
     };
     let cache_dir = preview_cache_dir(base);
     let cache_count = fs::read_dir(&cache_dir)
-        .map(|it| {
-            it.flatten()
-                .filter(|e| e.path().is_file())
-                .count()
-        })
+        .map(|it| it.flatten().filter(|e| e.path().is_file()).count())
         .unwrap_or(0);
-    let acc_status = if !perm_warns.is_empty() || cache_count > 40 {
+    let acc_status = if accounts.is_empty()
+        || ready_count == 0
+        || corrupt_accounts > 0
+        || dangling_active
+        || !perm_warns.is_empty()
+        || cache_count > 40
+    {
         "warn"
     } else {
         "pass"
@@ -870,6 +1153,12 @@ pub fn run_doctor_with_home(
         cooldown_count,
         cache_count
     );
+    if corrupt_accounts > 0 {
+        acc_summary.push_str(&format!("; {} corrupt account file(s)", corrupt_accounts));
+    }
+    if dangling_active {
+        acc_summary.push_str("; active_account_id missing from accounts/");
+    }
     if !perm_warns.is_empty() {
         acc_summary.push_str(&format!("; perms: {}", perm_warns.join(", ")));
     }
@@ -879,7 +1168,7 @@ pub fn run_doctor_with_home(
         summary: acc_summary,
     });
 
-    // 9. Optional live network probe
+    // 9. Optional live read-only network & schema probe (never mutates accounts/*.json on disk)
     if check_network {
         let active_idx = accounts
             .iter()
@@ -892,8 +1181,17 @@ pub fn run_doctor_with_home(
                     .position(|a| a.cooldown_until_ms <= now && !a.cookie.is_empty())
             });
         if let Some(idx) = active_idx {
-            let _ = ensure_fresh_account_cookie(base, &mut accounts[idx], false);
-            match fetch_session_meta(&accounts[idx].cookie) {
+            let primary_skipped =
+                !cfg.active_account_id.is_empty() && accounts[idx].id != cfg.active_account_id;
+            let mut probe_cookie = accounts[idx].cookie.clone();
+            let mut meta_res = fetch_session_meta(&probe_cookie);
+            if matches!(meta_res, Err(ClientError::AuthExpired(_))) {
+                if let Some(fresh) = probe_fresh_cookie_readonly(&probe_cookie) {
+                    probe_cookie = fresh;
+                    meta_res = fetch_session_meta(&probe_cookie);
+                }
+            }
+            match meta_res {
                 Ok(meta) => {
                     let lbl = if !meta.email.is_empty() {
                         meta.email.as_str()
@@ -902,14 +1200,104 @@ pub fn run_doctor_with_home(
                     } else {
                         accounts[idx].id.as_str()
                     };
+                    let mut net_notes = Vec::new();
+                    let mut net_warn = false;
+                    if primary_skipped {
+                        net_warn = true;
+                        net_notes.push("active account unavailable, probed backup");
+                    }
+                    if meta.build_label.is_empty() || meta.session_id.is_empty() {
+                        net_warn = true;
+                        net_notes.push("missing cfb2h/FdrFJe session metadata");
+                    }
+                    let net_summary = if net_notes.is_empty() {
+                        format!(
+                            "authenticated as `{}` (agent_supported={}, read-only)",
+                            lbl, meta.agent_supported
+                        )
+                    } else {
+                        format!(
+                            "authenticated as `{}` (agent_supported={}, read-only; {})",
+                            lbl,
+                            meta.agent_supported,
+                            net_notes.join("; ")
+                        )
+                    };
                     checks.push(DoctorCheck {
                         id: "network".to_string(),
-                        status: "pass",
-                        summary: format!(
-                            "authenticated as `{}` (agent_supported={})",
-                            lbl, meta.agent_supported
-                        ),
+                        status: if net_warn { "warn" } else { "pass" },
+                        summary: net_summary,
                     });
+
+                    let xsrf_err = if meta.agent_supported {
+                        fetch_graphql_xsrf(&probe_cookie).err()
+                    } else {
+                        None
+                    };
+                    match probe_models_with_meta(&probe_cookie, &meta) {
+                        Ok(models) => {
+                            let all_valid = !models.is_empty()
+                                && models.iter().all(|m| {
+                                    is_valid_mode_id(&m.mode_id)
+                                        && !m.slug.is_empty()
+                                        && !m.display_name.is_empty()
+                                });
+                            if all_valid {
+                                let slugs_csv = models
+                                    .iter()
+                                    .map(|m| m.slug.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(", ");
+                                let mut schema_warns = Vec::new();
+                                if let Some(ref xe) = xsrf_err {
+                                    schema_warns.push(format!("graphql/xsrfToken failed: {}", xe));
+                                }
+                                if models.iter().any(|m| m.slug == m.mode_id) {
+                                    schema_warns.push("non-ASCII display name fell back to hex slug".to_string());
+                                }
+                                if models.iter().all(|m| m.mode_category == 0) {
+                                    schema_warns.push("mode_category missing (0) on all models".to_string());
+                                }
+                                let probe_kind = if meta.agent_supported && xsrf_err.is_none() {
+                                    "otAQ7b + xsrf"
+                                } else {
+                                    "otAQ7b"
+                                };
+                                let summary = if schema_warns.is_empty() {
+                                    format!(
+                                        "{} read-only schema OK ({} models: {}; 0 chat turns sent)",
+                                        probe_kind,
+                                        models.len(),
+                                        slugs_csv
+                                    )
+                                } else {
+                                    format!(
+                                        "{} read-only schema WARN ({} models: {}; {}; 0 chat turns sent)",
+                                        probe_kind,
+                                        models.len(),
+                                        slugs_csv,
+                                        schema_warns.join("; ")
+                                    )
+                                };
+                                checks.push(DoctorCheck {
+                                    id: "network_schema".to_string(),
+                                    status: if schema_warns.is_empty() { "pass" } else { "warn" },
+                                    summary,
+                                });
+                            } else {
+                                checks.push(DoctorCheck {
+                                    id: "network_schema".to_string(),
+                                    status: "fail",
+                                    summary: "otAQ7b returned 0 valid models (possible upstream schema change)".to_string(),
+                                });
+                            }
+                        }
+                        Err(e) => checks.push(DoctorCheck {
+                            id: "network_schema".to_string(),
+                            status: "fail",
+                            summary: format!("otAQ7b schema probe failed: {}", e),
+                        }),
+                    }
                 }
                 Err(e) => checks.push(DoctorCheck {
                     id: "network".to_string(),

@@ -4,16 +4,16 @@ use crate::desktop_login::{desktop_browser_login, import_cookies_and_sync};
 use crate::doctor::run_doctor;
 use crate::gemini_client::{
     ensure_fresh_account_cookie, is_gemini_generic_error_reply, list_remote_chats,
-    looks_like_image_request, parse_feature_mode, pick_model, poll_and_download_video_to,
-    read_remote_chat, send_chat_auto, start_video_generation, sync_models, ClientError,
-    GeneratedImage, VideoGenerationResult, FEATURE_MODE_NANO_BANANA,
+    looks_like_image_request_with_media, parse_feature_mode, pick_model,
+    poll_and_download_video_to, read_remote_chat, send_chat_auto, start_video_generation,
+    sync_models, ClientError, GeneratedImage, VideoGenerationResult, FEATURE_MODE_NANO_BANANA,
 };
 use crate::hook_logic::format_preview_images_markdown;
 use crate::json::{obj, parse_json, JsonValue};
 use crate::storage::{
-    load_accounts, load_config, load_relay, mark_rate_limited_429, now_ms, path_to_file_uri,
-    pick_ready_account, preview_cache_dir, record_usage, remove_account, save_config, save_relay,
-    sync_dynamic_model_skills, zragy_home,
+    account_id_from_email, account_identity_key, load_accounts, load_config, load_relay,
+    mark_rate_limited_429, now_ms, path_to_file_uri, pick_ready_account, preview_cache_dir,
+    record_usage, remove_account, save_config, save_relay, sync_dynamic_model_skills, zragy_home,
 };
 use std::io::{self, BufRead, Write};
 use std::path::Path;
@@ -740,16 +740,29 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
             if let Some(arr) = args.get("files").and_then(|v| v.as_array()) {
                 for item in arr {
                     if let Some(s) = item.as_str() {
-                        let cleaned = crate::hook_logic::normalize_media_uri(s);
-                        if !cleaned.is_empty() {
-                            files.push(cleaned.to_string());
+                        if s.trim().is_empty() {
+                            continue;
                         }
+                        let cleaned = crate::hook_logic::normalize_media_uri(s);
+                        if cleaned.is_empty() {
+                            return text_result(
+                                "upload blocked for security: invalid control character in path",
+                                true,
+                            );
+                        }
+                        files.push(cleaned);
                     }
                 }
             } else if let Some(s) = args.get("file").and_then(|v| v.as_str()) {
-                let cleaned = crate::hook_logic::normalize_media_uri(s);
-                if !cleaned.is_empty() {
-                    files.push(cleaned.to_string());
+                if !s.trim().is_empty() {
+                    let cleaned = crate::hook_logic::normalize_media_uri(s);
+                    if cleaned.is_empty() {
+                        return text_result(
+                            "upload blocked for security: invalid control character in path",
+                            true,
+                        );
+                    }
+                    files.push(cleaned);
                 }
             }
             let raw_message = match args
@@ -864,8 +877,15 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                     .map(|m| m.mode_id.clone())
                     .unwrap_or_default();
                 let mode_cat = picked_model.map(|m| m.mode_category).unwrap_or(0);
-                let switched_account = !relay.account_email.is_empty()
-                    && !relay.account_email.eq_ignore_ascii_case(&accounts[idx].email);
+                let acc_identity = account_identity_key(&accounts[idx]);
+                let relay_identity = if !relay.account_id.is_empty() {
+                    relay.account_id.clone()
+                } else if !relay.account_email.is_empty() {
+                    account_id_from_email(&relay.account_email)
+                } else {
+                    String::new()
+                };
+                let switched_account = !relay_identity.is_empty() && relay_identity != acc_identity;
                 let use_conv = if switched_account { "" } else { &relay.gemini_conversation_id };
                 let use_req = if switched_account { "" } else { &relay.parent_request_id };
                 let use_resp = if switched_account { "" } else { &relay.parent_response_id };
@@ -910,7 +930,11 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                         &requested_transport,
                     );
                 }
+                let mut preserve_bound_thread = false;
                 if matches!(res, Err(ClientError::Parse(_))) && !use_conv.is_empty() {
+                    if !files.is_empty() && !use_conv.is_empty() {
+                        preserve_bound_thread = true;
+                    }
                     res = send_chat_auto(
                         base,
                         &mut accounts[idx],
@@ -934,7 +958,7 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                             && reply.images.is_empty()
                             && is_gemini_generic_error_reply(&reply.text)
                         {
-                            if looks_like_image_request(message) {
+                            if looks_like_image_request_with_media(message, !files.is_empty()) {
                                 let had_bound_conv = !use_conv.is_empty();
                                 let mut retry_res: Option<(
                                     Result<
@@ -1004,6 +1028,7 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                                             message.len(),
                                             retry_reply.text.len(),
                                         );
+                                        relay.account_id = acc_identity.clone();
                                         relay.account_email = accounts[idx].email.clone();
                                         relay.model = requested_model;
                                         relay.effort = requested_effort;
@@ -1041,17 +1066,17 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                                         continue;
                                     }
                                     Some((Err(ClientError::AuthExpired(msg)), _)) => {
-                                        return text_result(&msg, true);
+                                        return text_result(&crate::hook_logic::redact_sensitive_text(&msg), true);
                                     }
                                     _ => {}
                                 }
-                            } else if transport_used == "agent" || !use_conv.is_empty() {
+                            } else if transport_used == "agent" || !use_conv.is_empty() || !files.is_empty() {
                                 match send_chat_auto(
                                     base,
                                     &mut accounts[idx],
                                     message,
-                                    &model_id,
-                                    mode_cat,
+                                    "",
+                                    0,
                                     &requested_effort,
                                     "",
                                     "",
@@ -1065,6 +1090,9 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                                         if !is_gemini_generic_error_reply(&retry_reply.text) {
                                             reply = retry_reply;
                                             transport_used = retry_transport;
+                                            if !files.is_empty() && !use_conv.is_empty() {
+                                                preserve_bound_thread = true;
+                                            }
                                         }
                                     }
                                     Err(ClientError::RateLimited429(msg)) => {
@@ -1077,22 +1105,32 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                                         continue;
                                     }
                                     Err(ClientError::AuthExpired(msg)) => {
-                                        return text_result(&msg, true);
+                                        return text_result(&crate::hook_logic::redact_sensitive_text(&msg), true);
                                     }
                                     Err(_) => {}
                                 }
                             }
                         }
                         let _ = record_usage(base, &mut accounts[idx], message.len(), reply.text.len());
+                        relay.account_id = acc_identity.clone();
                         relay.account_email = accounts[idx].email.clone();
                         relay.model = requested_model;
                         relay.effort = requested_effort;
-                        relay.last_transport = transport_used.to_string();
-                        relay.gemini_conversation_id = reply.conversation_id;
-                        relay.parent_request_id = reply.request_id;
-                        relay.parent_response_id = reply.response_id;
-                        relay.prior_synced = true;
-                        relay.dirty_since_off = false;
+                        let skip_bind_on_generic_error = use_conv.is_empty()
+                            && reply.images.is_empty()
+                            && is_gemini_generic_error_reply(&reply.text);
+                        if preserve_bound_thread {
+                            relay.dirty_since_off = true;
+                        } else if skip_bind_on_generic_error {
+                            // Keep relay unbound so the next turn starts cleanly.
+                        } else {
+                            relay.last_transport = transport_used.to_string();
+                            relay.gemini_conversation_id = reply.conversation_id;
+                            relay.parent_request_id = reply.request_id;
+                            relay.parent_response_id = reply.response_id;
+                            relay.prior_synced = true;
+                            relay.dirty_since_off = false;
+                        }
                         let new_previews: Vec<String> = reply
                             .images
                             .iter()
@@ -1117,11 +1155,11 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                         continue;
                     }
                     Err(e) => {
-                        return text_result(&e.to_string(), true);
+                        return text_result(&crate::hook_logic::redact_sensitive_text(&e.to_string()), true);
                     }
                 }
             }
-            text_result(&last_err, true)
+            text_result(&crate::hook_logic::redact_sensitive_text(&last_err), true)
         }
         "zragy_generate_video" => {
             let session_key = args
@@ -1150,14 +1188,29 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
             if let Some(arr) = args.get("files").and_then(|v| v.as_array()) {
                 for item in arr {
                     if let Some(s) = item.as_str() {
-                        if !s.trim().is_empty() {
-                            files.push(s.trim().to_string());
+                        if s.trim().is_empty() {
+                            continue;
                         }
+                        let cleaned = crate::hook_logic::normalize_media_uri(s);
+                        if cleaned.is_empty() {
+                            return text_result(
+                                "upload blocked for security: invalid control character in path",
+                                true,
+                            );
+                        }
+                        files.push(cleaned);
                     }
                 }
             } else if let Some(s) = args.get("file").and_then(|v| v.as_str()) {
                 if !s.trim().is_empty() {
-                    files.push(s.trim().to_string());
+                    let cleaned = crate::hook_logic::normalize_media_uri(s);
+                    if cleaned.is_empty() {
+                        return text_result(
+                            "upload blocked for security: invalid control character in path",
+                            true,
+                        );
+                    }
+                    files.push(cleaned);
                 }
             }
 
@@ -1170,10 +1223,35 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                     true,
                 );
             }
+            let bound_acc_id = if !existing_cid.is_empty() {
+                if !relay.account_id.is_empty() {
+                    relay.account_id.clone()
+                } else if !relay.account_email.is_empty() {
+                    account_id_from_email(&relay.account_email)
+                } else {
+                    String::new()
+                }
+            } else {
+                String::new()
+            };
             let mut last_err = String::from("no ready account available");
             for _ in 0..accounts.len() {
                 let now = now_ms();
-                let idx = if let Some(pos) = accounts.iter().position(|a| {
+                let idx = if !bound_acc_id.is_empty() {
+                    match accounts.iter().position(|a| {
+                        account_identity_key(a) == bound_acc_id
+                            && a.cooldown_until_ms <= now
+                            && !a.cookie.is_empty()
+                    }) {
+                        Some(pos) => pos,
+                        None => {
+                            return text_result(
+                                "The account that owns this Veo conversation_id is unavailable or rate-limited.",
+                                true,
+                            );
+                        }
+                    }
+                } else if let Some(pos) = accounts.iter().position(|a| {
                     a.id == cfg.active_account_id && a.cooldown_until_ms <= now && !a.cookie.is_empty()
                 }) {
                     pos
@@ -1187,6 +1265,7 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                 };
 
                 let _ = ensure_fresh_account_cookie(base, &mut accounts[idx], false);
+                let mut started_this_call = false;
                 let cid_to_poll = if !existing_cid.is_empty() {
                     existing_cid.to_string()
                 } else {
@@ -1212,6 +1291,7 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                                 prompt.len(),
                                 started.message.len(),
                             );
+                            relay.account_id = account_identity_key(&accounts[idx]);
                             relay.account_email = accounts[idx].email.clone();
                             relay.model = "veo".to_string();
                             relay.gemini_conversation_id = started.conversation_id.clone();
@@ -1222,6 +1302,7 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                                 let msg = format_veo_pending_output(&started.message, &started.conversation_id);
                                 return text_result(&msg, false);
                             }
+                            started_this_call = true;
                             started.conversation_id
                         }
                         Err(ClientError::RateLimited429(msg)) => {
@@ -1229,7 +1310,7 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                             last_err = msg;
                             continue;
                         }
-                        Err(e) => return text_result(&e.to_string(), true),
+                        Err(e) => return text_result(&crate::hook_logic::redact_sensitive_text(&e.to_string()), true),
                     }
                 };
 
@@ -1252,13 +1333,21 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                     }
                     Err(ClientError::RateLimited429(msg)) => {
                         let _ = mark_rate_limited_429(base, &mut accounts[idx], COOLDOWN_429_MS);
+                        if started_this_call || !existing_cid.is_empty() {
+                            // Never poll or duplicate a bound Veo job across a different account.
+                            let pending = format_veo_pending_output(
+                                "Rate-limited (429) while polling this Veo job. Retry later with the same conversation_id.",
+                                &cid_to_poll,
+                            );
+                            return text_result(&pending, false);
+                        }
                         last_err = msg;
                         continue;
                     }
-                    Err(e) => return text_result(&e.to_string(), true),
+                    Err(e) => return text_result(&crate::hook_logic::redact_sensitive_text(&e.to_string()), true),
                 }
             }
-            text_result(&last_err, true)
+            text_result(&crate::hook_logic::redact_sensitive_text(&last_err), true)
         }
         "zragy_history" => {
             let action = args
@@ -1330,6 +1419,7 @@ fn call_tool(base: &Path, name: &str, args: &JsonValue) -> JsonValue {
                     let mut relay = load_relay(base, sk, &cfg.default_model);
                     relay.relay_enabled = true;
                     relay.explicit_off = false;
+                    relay.account_id = account_identity_key(active);
                     relay.account_email = active.email.clone();
                     relay.gemini_conversation_id = cid.to_string();
                     relay.parent_request_id.clear();
@@ -1444,16 +1534,75 @@ pub fn handle_rpc_line(base: &Path, line: &str) -> Option<String> {
     )
 }
 
+const MAX_RPC_LINE_BYTES: usize = 16 * 1024 * 1024;
+
+fn read_bounded_line<R: BufRead>(reader: &mut R, buf: &mut Vec<u8>, limit: usize) -> io::Result<Option<bool>> {
+    buf.clear();
+    let mut overflow = false;
+    loop {
+        let avail = reader.fill_buf()?;
+        if avail.is_empty() {
+            if buf.is_empty() && !overflow {
+                return Ok(None);
+            }
+            return Ok(Some(overflow));
+        }
+        if let Some(nl) = avail.iter().position(|&b| b == b'\n') {
+            let chunk = &avail[..nl];
+            if !overflow {
+                if buf.len().saturating_add(chunk.len()) <= limit {
+                    buf.extend_from_slice(chunk);
+                } else {
+                    buf.clear();
+                    overflow = true;
+                }
+            }
+            reader.consume(nl + 1);
+            return Ok(Some(overflow));
+        }
+        let len = avail.len();
+        if !overflow {
+            if buf.len().saturating_add(len) <= limit {
+                buf.extend_from_slice(avail);
+            } else {
+                buf.clear();
+                overflow = true;
+            }
+        }
+        reader.consume(len);
+    }
+}
+
 pub fn serve_stdio() {
     let base = zragy_home();
     let stdin = io::stdin();
     let stdout = io::stdout();
+    let mut reader = stdin.lock();
     let mut out = stdout.lock();
-    for line_res in stdin.lock().lines() {
-        let line = match line_res {
-            Ok(l) => l,
-            Err(_) => break,
-        };
+    let mut line_buf = Vec::new();
+    while let Ok(Some(overflow)) = read_bounded_line(&mut reader, &mut line_buf, MAX_RPC_LINE_BYTES) {
+        if overflow {
+            let err_resp = obj(vec![
+                ("jsonrpc", JsonValue::String("2.0".to_string())),
+                ("id", JsonValue::Null),
+                (
+                    "error",
+                    obj(vec![
+                        ("code", JsonValue::Number(-32600.0)),
+                        (
+                            "message",
+                            JsonValue::String("Request exceeds 16 MiB limit".to_string()),
+                        ),
+                    ]),
+                ),
+            ])
+            .to_json_string();
+            if writeln!(out, "{}", err_resp).is_err() || out.flush().is_err() {
+                break;
+            }
+            continue;
+        }
+        let line = String::from_utf8_lossy(&line_buf);
         if line.trim().is_empty() {
             continue;
         }
