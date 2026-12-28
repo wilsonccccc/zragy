@@ -30,7 +30,7 @@
 
 - **Separate Gemini Web quota (`0` Antigravity tokens):** Gemini Web and Antigravity use completely separate quota pools. Daily chat, Q&A, web search grounding, and document/file discussions run directly on your Gemini Web quota via `zragy-hook` (`/agent` with `/app` fallback), preserving local Antigravity tokens for coding, builds, and tests (and continuing to work even when local Antigravity quota runs out).
 - **1-to-1 bound & 2-way synced conversations (with Auto-Handoff):** Every Antigravity chat binds 1-to-1 to a single Gemini Web conversation (`c_xxx`) with watermarked delta sync (`last_synced_step_index`). Both sides stay on the same thread: local coding tasks (`@local`, file paths, `git`, `cargo`, built-in slash commands, or casual edit requests) hand off to Antigravity Local without toggling `/zragy-off`, and the next normal message continues right back on the bound Gemini Web thread.
-- **Dynamic account models, file analysis & multi-account failover:** Syncs `/zragy-<model>` commands dynamically from your active Google account (Free, Pro, or Ultra), supports multimodal file uploads up to `25 MB` (images, PDFs, Word/Excel/PowerPoint/ODF/RTF, videos, code), and switches or fails over automatically across accounts on HTTP `429`.
+- **Dynamic account models, file analysis & multiple personal accounts:** Syncs `/zragy-<model>` commands dynamically from your active Google account (Free, Pro, or Ultra), supports multimodal file uploads up to `25 MB` (images, PDFs, Word/Excel/PowerPoint/ODF/RTF, videos, code), and lets you switch cleanly across your connected Google accounts (with optional HTTP `429` fallback).
 - **Clean-room Pure Rust (`std`-only):** Three small stripped native binaries (`zragy`, `zragy-hook`, `zragy-mcp`) built strictly with the Rust standard library and zero external crates.
 
 <details>
@@ -61,7 +61,7 @@ The Android ARM64 package lives in [antigravity-android-zr-plugins](https://gith
 
 1. Open **Plugins > Marketplace > Built for Antigravity ZR** and tap **Add** on **ZRagy** (precompiled ARM64, no root, zero extra downloads).
 2. Open **Settings > Application ZR > ZRagy (Gemini Web)** and tap **+ Add Gemini Web Account** to sign in via the built-in WebView (`0600` credential storage and automatic model slash sync; `cookies.txt` import is available as fallback).
-3. Tap any connected account row to switch instantly (green dot = active, automatic HTTP `429` failover). Optional: enable **Auto-enable on new chats** (`initialNumSteps <= 3`, respects `/zragy-off`).
+3. Tap any connected account row to switch instantly (green dot = active, optional HTTP `429` fallback). Optional: enable **Auto-enable on new chats** (`initialNumSteps <= 3`, respects `/zragy-off`).
 
 ## How Chat & Handoff Work
 
@@ -121,7 +121,7 @@ These extras are optional and only active when you explicitly call them:
 
 - **Gemini Web history:** Prompts, uploaded files, and generated media sent while ZRagy is active are saved in your Google account's Gemini Web history (`https://gemini.google.com/app`) and follow your Gemini Apps Activity settings. Avoid sending confidential secrets.
 - **Upload & download hardening:** `upload_file` resolves symlinks and blocks sensitive files (`.env`, `.netrc`, `hosts.yml`, `cookies.txt`, `.keystore`, `.jks`, `.pem`, `.key`, `.pass`, `.kdbx`, `~/.config/zragy/`, `~/.ssh/`, `~/.keys/`). Media downloads allow only verified `https://` Google domains with HTTPS-only redirects (`max-redirs = 5`) and minimal cookies.
-- **Credential safety & session notice:** Directories use `0700` and files `0600` (atomic writes, symlink protection), cookies pass to `curl` only via stdin (`--config -`), and ZRagy uses your personal Gemini Web session (with `RotateCookies` refresh) rather than a paid API. Follow Google's Terms of Service and never commit `~/.config/zragy/accounts/`.
+- **Credential safety & session notice:** Directories use `0700` and files `0600` (atomic writes, symlink protection), cookies pass to `curl` only via stdin (`--config -`), and ZRagy uses your personal Gemini Web session (with `RotateCookies` refresh) rather than a paid API. Follow Google's Terms of Service, never commit `~/.config/zragy/accounts/`, and read the [Disclaimer](#disclaimer) below before use.
 - **Quick fixes:**
   - *Model commands mismatch active account:* Run `zragy sync` or `zragy sync-skills` (or tap the account row in Android Settings).
   - *Generic HTTP 200 Gemini Web error reply:* ZRagy automatically retries once (to Nano Banana 3 for image prompts without overwriting your bound text thread, or to `/app` otherwise).
@@ -226,6 +226,13 @@ Pass `--stage dist/zragy-plugin` to `pack_plugin.py` for offline `agy plugin ins
 </a>
 
 Browse tool schemas, check the automated quality score, or inspect the `zragy-mcp` server on [Glama](https://glama.ai/mcp/servers/zamallrock/zragy).
+
+## Disclaimer
+
+- **Unofficial independent project:** ZRagy is an independent, unofficial open-source community project. It is not affiliated with, endorsed by, or sponsored by Google. "Google" and "Gemini" are trademarks of Google LLC.
+- **Local-only execution:** ZRagy runs strictly locally on your own device using your own signed-in Gemini Web session. It is not a hosted proxy, cloud relay, or reselling service.
+- **Terms of Service & compatibility risk:** Because ZRagy interacts with the unofficial Gemini Web interface rather than the official Gemini API, upstream changes may break compatibility at any time. You are solely responsible for complying with Google's Terms of Service and accept any risk of rate limits, verification challenges, or account restrictions.
+- **No warranty:** This software is provided "as is", without warranty of any kind, under the [Apache License 2.0](LICENSE).
 
 ## License
 

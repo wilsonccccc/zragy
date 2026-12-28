@@ -30,7 +30,7 @@
 
 - **Kuota Gemini Web terpisah (`0` token Antigravity):** Gemini Web dan Antigravity memakai kumpulan kuota yang benar-benar terpisah. Chat harian, tanya jawab, pencarian web, dan diskusi dokumen/file berjalan langsung di kuota Gemini Web lewat `zragy-hook` (`/agent` dengan fallback `/app`), sehingga token Antigravity lokal tetap utuh untuk coding, build, dan tes (dan tetap jalan meski kuota Antigravity lokal habis).
 - **Percakapan terikat 1-ke-1 & tersinkron 2 arah (dengan Auto-Handoff):** Setiap chat Antigravity diikat 1-ke-1 ke satu percakapan Gemini Web (`c_xxx`) dengan sinkronisasi delta berpenanda (`last_synced_step_index`). Kedua sisi tetap berada di thread yang sama: tugas coding lokal (`@local`, path file, `git`, `cargo`, slash command bawaan, atau permintaan edit santai) diserahkan ke Antigravity Lokal tanpa perlu mematikan `/zragy-off`, lalu chat biasa berikutnya langsung lanjut di thread Gemini Web yang sama.
-- **Model dinamis sesuai akun, analisis file & failover multi-akun:** Menyinkronkan perintah `/zragy-<model>` secara dinamis dari akun Google aktif (Free, Pro, atau Ultra), mendukung upload file multimodal hingga `25 MB` (gambar, PDF, Word/Excel/PowerPoint/ODF/RTF, video, kode), serta pindah/failover otomatis antar akun saat HTTP `429`.
+- **Model dinamis sesuai akun, analisis file & multi-akun pribadi:** Menyinkronkan perintah `/zragy-<model>` secara dinamis dari akun Google aktif (Free, Pro, atau Ultra), mendukung upload file multimodal hingga `25 MB` (gambar, PDF, Word/Excel/PowerPoint/ODF/RTF, video, kode), serta memudahkan perpindahan antar akun Google pribadi yang terhubung (dengan fallback opsional saat HTTP `429`).
 - **Clean-room Pure Rust (`std`-only):** Tiga binary native kecil hasil strip (`zragy`, `zragy-hook`, `zragy-mcp`) yang dibangun murni dengan standard library Rust tanpa crate eksternal.
 
 <details>
@@ -61,7 +61,7 @@ Paket ARM64 Android dikelola terpisah di [antigravity-android-zr-plugins](https:
 
 1. Buka **Plugins > Marketplace > Built for Antigravity ZR**, lalu ketuk **Add** pada **ZRagy** (binary ARM64 siap pakai, tanpa root, tanpa unduhan tambahan).
 2. Buka **Settings > Application ZR > ZRagy (Gemini Web)**, lalu ketuk **+ Add Gemini Web Account** untuk login lewat WebView bawaan (kredensial disimpan dengan izin `0600` dan daftar model disinkronkan otomatis; impor `cookies.txt` tersedia sebagai fallback).
-3. Ketuk baris akun untuk berpindah secara instan (titik hijau = aktif, failover otomatis saat HTTP `429`). Opsional: aktifkan **Auto-enable on new chats** (`initialNumSteps <= 3`, tetap menghormati `/zragy-off`).
+3. Ketuk baris akun untuk berpindah secara instan (titik hijau = aktif, fallback opsional saat HTTP `429`). Opsional: aktifkan **Auto-enable on new chats** (`initialNumSteps <= 3`, tetap menghormati `/zragy-off`).
 
 ## Cara Kerja Chat & Auto-Handoff
 
@@ -121,7 +121,7 @@ Fitur tambahan ini bersifat opsional dan hanya aktif bila kamu memanggilnya seca
 
 - **Riwayat Gemini Web:** Prompt, file yang diunggah, dan media yang dihasilkan saat ZRagy aktif tersimpan di riwayat Gemini Web akun Google kamu (`https://gemini.google.com/app`) sesuai pengaturan Aktivitas Aplikasi Gemini. Hindari mengirim rahasia penting.
 - **Proteksi upload & unduhan:** `upload_file` memeriksa symlink dan memblokir file sensitif (`.env`, `.netrc`, `hosts.yml`, `cookies.txt`, `.keystore`, `.jks`, `.pem`, `.key`, `.pass`, `.kdbx`, `~/.config/zragy/`, `~/.ssh/`, `~/.keys/`). Unduhan media hanya mengizinkan domain `https://` Google terverifikasi dengan redirect HTTPS saja (`max-redirs = 5`) dan cookie minimal.
-- **Keamanan kredensial & catatan sesi:** Direktori memakai izin `0700` dan file `0600` (penulisan atomik, proteksi symlink), cookie dikirim ke `curl` hanya melalui stdin (`--config -`), dan ZRagy memanfaatkan sesi pribadi Gemini Web (dengan refresh `RotateCookies`) bukan API berbayar. Patuhi Ketentuan Layanan Google dan jangan pernah commit `~/.config/zragy/accounts/`.
+- **Keamanan kredensial & catatan sesi:** Direktori memakai izin `0700` dan file `0600` (penulisan atomik, proteksi symlink), cookie dikirim ke `curl` hanya melalui stdin (`--config -`), dan ZRagy memanfaatkan sesi pribadi Gemini Web (dengan refresh `RotateCookies`) bukan API berbayar. Patuhi Ketentuan Layanan Google, jangan pernah commit `~/.config/zragy/accounts/`, dan baca bagian [Disclaimer](#disclaimer) di bawah sebelum digunakan.
 - **Perbaikan cepat:**
   - *Daftar model tidak sesuai akun aktif:* Jalankan `zragy sync` atau `zragy sync-skills` (atau ketuk baris akun di Settings Android).
   - *Balasan error generik HTTP 200 dari Gemini Web:* ZRagy otomatis mengulang 1 kali (ke Nano Banana 3 untuk prompt gambar tanpa menimpa thread teks utama, atau ke `/app` untuk prompt non-gambar).
@@ -226,6 +226,13 @@ Tambahkan `--stage dist/zragy-plugin` ke `pack_plugin.py` untuk instalasi offlin
 </a>
 
 Lihat skema tool, skor kualitas otomatis, atau inspeksi server `zragy-mcp` di [Glama](https://glama.ai/mcp/servers/zamallrock/zragy).
+
+## Disclaimer
+
+- **Proyek independen tidak resmi:** ZRagy adalah proyek komunitas open-source independen yang tidak resmi (*unofficial*), tidak berafiliasi dengan, tidak didukung oleh, dan tidak disponsori oleh Google. "Google" dan "Gemini" adalah merek dagang milik Google LLC.
+- **Berjalan murni lokal:** ZRagy hanya berjalan lokal di perangkat pengguna memakai sesi login Gemini Web milik pengguna sendiri, bukan layanan *hosted*, proxy bersama, atau *reselling*.
+- **Risiko Terms of Service & kompatibilitas:** Karena ZRagy berinteraksi dengan antarmuka Gemini Web secara tidak resmi (bukan Gemini API resmi), perubahan di sisi layanan dapat memengaruhi kompatibilitas sewaktu-waktu. Kepatuhan terhadap Ketentuan Layanan Google serta segala risiko *rate limit*, verifikasi, atau pembatasan akun sepenuhnya menjadi tanggung jawab pengguna.
+- **Tanpa garansi:** Perangkat lunak ini disediakan sebagaimana adanya (*as is*), tanpa garansi dalam bentuk apa pun, sesuai [Apache License 2.0](LICENSE).
 
 ## Lisensi
 
