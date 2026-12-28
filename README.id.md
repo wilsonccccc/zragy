@@ -229,11 +229,16 @@ Lihat skema tool, skor kualitas otomatis, atau inspeksi server `zragy-mcp` di [G
 
 ## Disclaimer
 
+<details>
+<summary><strong>Baca Disclaimer (Proyek Tidak Resmi, Eksekusi Lokal, ToS &amp; Garansi)</strong></summary>
+
 - **Proyek independen tidak resmi:** ZRagy adalah proyek komunitas open-source independen yang tidak resmi (*unofficial*), tidak berafiliasi dengan, tidak didukung oleh, dan tidak disponsori oleh Google. "Google" dan "Gemini" adalah merek dagang milik Google LLC.
 - **Berjalan murni lokal:** ZRagy hanya berjalan lokal di perangkat pengguna memakai sesi login Gemini Web milik pengguna sendiri, bukan layanan *hosted*, proxy bersama, atau *reselling*.
 - **Batas ekstensi standar Antigravity:** ZRagy hanya berintegrasi lewat antarmuka ekstensi standar Antigravity (`hooks`, `plugins`, `skills`, dan `MCP`). ZRagy tidak membaca atau memakai ulang token OAuth Antigravity, tidak mem-proxy model Antigravity ke luar, dan tidak memodifikasi runtime resmi Antigravity.
 - **Risiko Terms of Service & kompatibilitas:** Karena ZRagy berinteraksi dengan antarmuka Gemini Web secara tidak resmi (bukan Gemini API resmi), perubahan di sisi layanan dapat memengaruhi kompatibilitas sewaktu-waktu. Kepatuhan terhadap Ketentuan Layanan Google serta segala risiko *rate limit*, verifikasi, atau pembatasan akun sepenuhnya menjadi tanggung jawab pengguna.
 - **Tanpa garansi:** Perangkat lunak ini disediakan sebagaimana adanya (*as is*), tanpa garansi dalam bentuk apa pun, sesuai [Apache License 2.0](LICENSE).
+
+</details>
 
 ## Lisensi
 
