@@ -61,6 +61,7 @@ pub struct RelayState {
     pub model: String,
     pub effort: String,
     pub last_transport: String,
+    pub account_id: String,
     pub account_email: String,
     pub gemini_conversation_id: String,
     pub parent_request_id: String,
@@ -70,6 +71,7 @@ pub struct RelayState {
     pub prior_synced: bool,
     pub explicit_off: bool,
     pub last_synced_step_index: u64,
+    pub min_context_step_index: u64,
     pub last_preview_media: Vec<String>,
 }
 
@@ -81,6 +83,7 @@ impl RelayState {
             model: default_model.to_string(),
             effort: "auto".to_string(),
             last_transport: String::new(),
+            account_id: String::new(),
             account_email: String::new(),
             gemini_conversation_id: String::new(),
             parent_request_id: String::new(),
@@ -90,6 +93,7 @@ impl RelayState {
             prior_synced: false,
             explicit_off: false,
             last_synced_step_index: 0,
+            min_context_step_index: 0,
             last_preview_media: Vec::new(),
         }
     }
@@ -110,6 +114,29 @@ pub fn current_day_key() -> String {
     format!("{}", secs / 86_400)
 }
 
+pub fn default_user_home() -> Option<PathBuf> {
+    if let Ok(h) = env::var("HOME") {
+        let t = h.trim();
+        if !t.is_empty() {
+            return Some(PathBuf::from(t));
+        }
+    }
+    if let Ok(u) = env::var("USERPROFILE") {
+        let t = u.trim();
+        if !t.is_empty() {
+            return Some(PathBuf::from(t));
+        }
+    }
+    #[cfg(unix)]
+    {
+        let android_home = Path::new("/data/user/0/com.agy.zr/files");
+        if android_home.is_dir() {
+            return Some(android_home.to_path_buf());
+        }
+    }
+    None
+}
+
 pub fn zragy_home() -> PathBuf {
     if let Ok(custom) = env::var("ZRAGY_HOME") {
         let t = custom.trim();
@@ -117,10 +144,8 @@ pub fn zragy_home() -> PathBuf {
             return PathBuf::from(t);
         }
     }
-    let home = env::var("HOME")
-        .or_else(|_| env::var("USERPROFILE"))
-        .unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(".config").join("zragy")
+    let home = default_user_home().unwrap_or_else(|| PathBuf::from("."));
+    home.join(".config").join("zragy")
 }
 
 pub fn media_output_dir() -> PathBuf {
@@ -134,10 +159,8 @@ pub fn media_output_dir() -> PathBuf {
     if android_pics.exists() {
         return android_pics.join("ZRagy");
     }
-    let home = env::var("HOME")
-        .or_else(|_| env::var("USERPROFILE"))
-        .unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join("Pictures").join("ZRagy")
+    let home = default_user_home().unwrap_or_else(|| PathBuf::from("."));
+    home.join("Pictures").join("ZRagy")
 }
 
 pub fn video_output_dir() -> PathBuf {
@@ -151,10 +174,8 @@ pub fn video_output_dir() -> PathBuf {
     if android_movies.exists() {
         return android_movies.join("ZRagy");
     }
-    let home = env::var("HOME")
-        .or_else(|_| env::var("USERPROFILE"))
-        .unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join("Movies").join("ZRagy")
+    let home = default_user_home().unwrap_or_else(|| PathBuf::from("."));
+    home.join("Movies").join("ZRagy")
 }
 
 pub fn preview_cache_dir(base: &Path) -> PathBuf {
@@ -214,7 +235,8 @@ pub fn path_to_file_uri(path: &str) -> String {
     format!("file://{}", encoded)
 }
 
-pub fn save_preview_media_to_gallery(
+fn copy_preview_media_guarded(
+    cache_root: Option<&Path>,
     paths: &[String],
     selector: &str,
 ) -> Result<Vec<(String, String)>, String> {
@@ -240,15 +262,57 @@ pub fn save_preview_media_to_gallery(
         vec![&paths[n - 1]]
     };
 
+    let canon_cache_opt = cache_root.and_then(|r| fs::canonicalize(r).ok());
     let mut saved = Vec::new();
     for src_str in selected {
         let src = Path::new(src_str);
-        if !src.is_file() {
-            return Err(format!(
+        let sm = fs::symlink_metadata(src).map_err(|_| {
+            format!(
                 "File preview sudah tidak ada di cache (kedaluwarsa): {}",
+                src_str
+            )
+        })?;
+        if sm.file_type().is_symlink() || !sm.file_type().is_file() {
+            return Err(format!(
+                "Ditolak demi keamanan: file preview bukan file reguler: {}",
                 src_str
             ));
         }
+        let canon_src = fs::canonicalize(src)
+            .map_err(|e| format!("Gagal memverifikasi path preview {}: {}", src_str, e))?;
+        let allowed = match canon_cache_opt {
+            Some(ref root) => {
+                canon_src.starts_with(root)
+                    || canon_src
+                        .to_string_lossy()
+                        .replace('\\', "/")
+                        .to_ascii_lowercase()
+                        .starts_with(&format!(
+                            "{}/",
+                            root.to_string_lossy()
+                                .replace('\\', "/")
+                                .trim_end_matches('/')
+                                .to_ascii_lowercase()
+                        ))
+            }
+            None => canon_src
+                .parent()
+                .map(|p| {
+                    p.to_string_lossy()
+                        .replace('\\', "/")
+                        .trim_end_matches('/')
+                        .to_ascii_lowercase()
+                        .ends_with("/cache/previews")
+                })
+                .unwrap_or(false),
+        };
+        if !allowed {
+            return Err(format!(
+                "Ditolak demi keamanan: file di luar folder cache preview: {}",
+                src_str
+            ));
+        }
+
         let ext = src
             .extension()
             .and_then(|e| e.to_str())
@@ -259,6 +323,11 @@ pub fn save_preview_media_to_gallery(
         } else {
             media_output_dir()
         };
+        if let Ok(dm) = fs::symlink_metadata(&dest_dir) {
+            if dm.file_type().is_symlink() {
+                return Err(format!("Gagal: folder tujuan adalah symlink: {:?}", dest_dir));
+            }
+        }
         fs::create_dir_all(&dest_dir)
             .map_err(|e| format!("Gagal membuat folder {:?}: {}", dest_dir, e))?;
 
@@ -275,7 +344,7 @@ pub fn save_preview_media_to_gallery(
         let mut dest_path = dest_dir.join(&base_name);
         let mut final_name = base_name;
         let mut suffix = 2usize;
-        while dest_path.exists() {
+        while fs::symlink_metadata(&dest_path).is_ok() {
             final_name = if ext.is_empty() {
                 format!("{}-{}", stem, suffix)
             } else {
@@ -284,19 +353,78 @@ pub fn save_preview_media_to_gallery(
             dest_path = dest_dir.join(&final_name);
             suffix += 1;
         }
-        fs::copy(src, &dest_path)
+        let mut reader = fs::File::open(&canon_src)
+            .map_err(|e| format!("Gagal membuka preview {:?}: {}", src, e))?;
+        let mut writer = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&dest_path)
+            .map_err(|e| format!("Gagal membuat file {:?}: {}", dest_path, e))?;
+        std::io::copy(&mut reader, &mut writer)
             .map_err(|e| format!("Gagal menyalin {:?} ke {:?}: {}", src, dest_path, e))?;
         saved.push((final_name, dest_path.to_string_lossy().to_string()));
     }
     Ok(saved)
 }
 
+pub fn save_preview_media_to_gallery_in(
+    base: &Path,
+    paths: &[String],
+    selector: &str,
+) -> Result<Vec<(String, String)>, String> {
+    let cache = preview_cache_dir(base);
+    copy_preview_media_guarded(Some(&cache), paths, selector)
+}
+
+pub fn save_preview_media_to_gallery(
+    paths: &[String],
+    selector: &str,
+) -> Result<Vec<(String, String)>, String> {
+    let default_cache = preview_cache_dir(&zragy_home());
+    let root = if default_cache.is_dir() {
+        Some(default_cache.as_path())
+    } else {
+        None
+    };
+    copy_preview_media_guarded(root, paths, selector)
+}
+
+fn chmod_0700_if_non_symlink(dir: &Path) -> Result<(), String> {
+    if let Ok(meta) = fs::symlink_metadata(dir) {
+        if meta.file_type().is_symlink() {
+            return Err(format!("refusing symlink dir {:?}", dir));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+        }
+    }
+    Ok(())
+}
+
 pub fn ensure_dir_0700(dir: &Path) -> Result<(), String> {
+    if let Ok(meta) = fs::symlink_metadata(dir) {
+        if meta.file_type().is_symlink() {
+            return Err(format!("refusing symlink dir {:?}", dir));
+        }
+    }
     fs::create_dir_all(dir).map_err(|e| format!("create_dir_all {:?}: {}", dir, e))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    chmod_0700_if_non_symlink(dir)?;
+    let leaf = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if matches!(leaf, "accounts" | "relays" | "profiles" | "bin" | "cache") {
+        if let Some(parent) = dir.parent() {
+            chmod_0700_if_non_symlink(parent)?;
+        }
+    } else if matches!(leaf, "previews" | "tmp") {
+        if let Some(parent) = dir.parent() {
+            if parent.file_name().and_then(|n| n.to_str()) == Some("cache") {
+                chmod_0700_if_non_symlink(parent)?;
+                if let Some(grand) = parent.parent() {
+                    chmod_0700_if_non_symlink(grand)?;
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -322,7 +450,14 @@ pub fn write_atomic_mode(path: &Path, content: &str, unix_mode: u32) -> Result<(
     let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_extension(format!("tmp.{}.{}.{}", std::process::id(), now_ms(), seq));
     let write_res = (|| -> Result<(), std::io::Error> {
-        let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(unix_mode);
+        }
+        let mut f = opts.open(&tmp)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -378,6 +513,46 @@ pub fn fnv1a_hex(input: &str) -> String {
 
 pub fn account_id_from_email(email: &str) -> String {
     fnv1a_hex(&email.trim().to_ascii_lowercase())
+}
+
+pub fn account_identity_key(acc: &Account) -> String {
+    let id = acc.id.trim();
+    if !id.is_empty() {
+        return id.to_string();
+    }
+    let email = acc.email.trim();
+    if !email.is_empty() {
+        return account_id_from_email(email);
+    }
+    String::new()
+}
+
+pub fn count_corrupt_account_files(base: &Path) -> usize {
+    let dir = accounts_dir(base);
+    let entries = match fs::read_dir(&dir) {
+        Ok(e) => e,
+        Err(_) => return 0,
+    };
+    let mut corrupt = 0usize;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let ok = fs::read_to_string(&p)
+            .ok()
+            .and_then(|s| parse_json(&s).ok())
+            .and_then(|v| {
+                v.get("id")
+                    .and_then(|x| x.as_str())
+                    .map(|s| !s.trim().is_empty())
+            })
+            .unwrap_or(false);
+        if !ok {
+            corrupt += 1;
+        }
+    }
+    corrupt
 }
 
 pub fn sanitize_session_key(raw: &str) -> String {
@@ -689,6 +864,24 @@ pub fn load_relay(base: &Path, session_key: &str, default_model: &str) -> RelayS
         Ok(val) => val,
         Err(_) => return RelayState::new(&safe, default_model),
     };
+    let account_email = v
+        .get("account_email")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
+    let raw_account_id = v
+        .get("account_id")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let account_id = if !raw_account_id.is_empty() {
+        raw_account_id
+    } else if !account_email.trim().is_empty() {
+        account_id_from_email(&account_email)
+    } else {
+        String::new()
+    };
     RelayState {
         session_key: safe,
         relay_enabled: v
@@ -712,11 +905,8 @@ pub fn load_relay(base: &Path, session_key: &str, default_model: &str) -> RelayS
             .and_then(|x| x.as_str())
             .unwrap_or("")
             .to_string(),
-        account_email: v
-            .get("account_email")
-            .and_then(|x| x.as_str())
-            .unwrap_or("")
-            .to_string(),
+        account_id,
+        account_email,
         gemini_conversation_id: v
             .get("gemini_conversation_id")
             .and_then(|x| x.as_str())
@@ -753,6 +943,10 @@ pub fn load_relay(base: &Path, session_key: &str, default_model: &str) -> RelayS
             .get("last_synced_step_index")
             .and_then(|x| x.as_u64())
             .unwrap_or(0),
+        min_context_step_index: v
+            .get("min_context_step_index")
+            .and_then(|x| x.as_u64())
+            .unwrap_or(0),
         last_preview_media: v
             .get("last_preview_media")
             .and_then(|x| x.as_array())
@@ -773,6 +967,7 @@ pub fn save_relay(base: &Path, state: &RelayState) -> Result<(), String> {
         ("model", JsonValue::String(state.model.clone())),
         ("effort", JsonValue::String(state.effort.clone())),
         ("last_transport", JsonValue::String(state.last_transport.clone())),
+        ("account_id", JsonValue::String(state.account_id.clone())),
         ("account_email", JsonValue::String(state.account_email.clone())),
         (
             "gemini_conversation_id",
@@ -793,6 +988,10 @@ pub fn save_relay(base: &Path, state: &RelayState) -> Result<(), String> {
         (
             "last_synced_step_index",
             JsonValue::Number(state.last_synced_step_index as f64),
+        ),
+        (
+            "min_context_step_index",
+            JsonValue::Number(state.min_context_step_index as f64),
         ),
         (
             "last_preview_media",
@@ -902,6 +1101,15 @@ pub fn resolve_plugin_dir() -> Option<PathBuf> {
             return Some(PathBuf::from(t));
         }
     }
+    if let Ok(root) = env::var("PLUGIN_ROOT") {
+        let t = root.trim();
+        if !t.is_empty() {
+            let p = PathBuf::from(t);
+            if p.is_dir() {
+                return Some(p);
+            }
+        }
+    }
     if let Ok(custom) = env::var("ZRAGY_SKILLS_DIR") {
         let t = custom.trim();
         if !t.is_empty() {
@@ -925,8 +1133,7 @@ pub fn resolve_plugin_dir() -> Option<PathBuf> {
             }
         }
     }
-    if let Ok(home) = env::var("HOME").or_else(|_| env::var("USERPROFILE")) {
-        let h = PathBuf::from(home);
+    if let Some(h) = default_user_home() {
         let gemini_plugin = h.join(".gemini").join("config").join("plugins").join("zragy");
         if gemini_plugin.is_dir() {
             return Some(gemini_plugin);
@@ -974,14 +1181,70 @@ fn collect_desired_model_skills(models: &[ModelInfo]) -> Vec<(String, String, St
     out
 }
 
+fn sanitize_skill_display_name(raw: &str) -> String {
+    let cleaned: String = raw
+        .replace("---", "-")
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, ':' | '"' | '\'' | '`' | '\u{2014}'))
+        .collect();
+    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let out: String = collapsed.chars().take(32).collect();
+    if out.is_empty() {
+        "Model".to_string()
+    } else {
+        out
+    }
+}
+
+pub fn mask_account_label(raw: &str) -> String {
+    let cleaned: String = raw
+        .replace("---", "-")
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, ':' | '"' | '\'' | '`' | '\u{2014}'))
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return "account".to_string();
+    }
+    if let Some((local, domain)) = trimmed.split_once('@') {
+        let local_alnum: Vec<char> = local.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        let prefix_len = if local_alnum.len() <= 3 { 1 } else { 2 };
+        let prefix: String = if local_alnum.is_empty() {
+            "u".to_string()
+        } else {
+            local_alnum.into_iter().take(prefix_len).collect()
+        };
+        let dom: String = domain
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-')
+            .take(28)
+            .collect();
+        let dom = dom.trim_matches('.').to_ascii_lowercase();
+        if dom.is_empty() {
+            return format!("{}***", prefix);
+        }
+        return format!("{}***@{}", prefix, dom);
+    }
+    let short: String = trimmed
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .take(6)
+        .collect();
+    if short.is_empty() {
+        "account".to_string()
+    } else {
+        format!("{}...", short)
+    }
+}
+
 fn compute_skills_signature(
     active_id: &str,
     email: &str,
     desired: &[(String, String, String)],
 ) -> String {
-    let mut parts = vec!["v2".to_string(), active_id.to_string(), email.to_string()];
+    let mut parts = vec!["v3".to_string(), active_id.to_string(), mask_account_label(email)];
     for (slug, disp, mid) in desired {
-        parts.push(format!("{}:{}:{}", slug, disp, mid));
+        parts.push(format!("{}:{}:{}", slug, sanitize_skill_display_name(disp), mid));
     }
     parts.join("|")
 }
@@ -1059,6 +1322,8 @@ pub fn sync_dynamic_model_skills(
             if was_missing {
                 newly_created_dirs.push(dir.clone());
             }
+            let clean_disp = sanitize_skill_display_name(disp);
+            let masked_lbl = mask_account_label(&active_label);
             let content = format!(
                 "---\n\
                  name: zragy-{slug}\n\
@@ -1071,12 +1336,12 @@ pub fn sync_dynamic_model_skills(
                  ## Do not use this skill when\n\
                  - Running local repo edits, builds, tests, or git commands while ZRagy is OFF.\n",
                 slug = slug,
-                disp = disp,
-                lbl = active_label,
+                disp = clean_disp,
+                lbl = masked_lbl,
                 marker = DYNAMIC_SKILL_MARKER,
             );
             let file = dir.join("SKILL.md");
-            write_atomic_mode(&file, &content, 0o644)?;
+            write_atomic_mode(&file, &content, 0o600)?;
         }
         Ok(())
     })();

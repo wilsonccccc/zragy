@@ -33,9 +33,15 @@ def collect_files():
     ]
     skills_root = os.path.join(ROOT, "skills")
     for dp, dns, fns in os.walk(skills_root):
-        dns.sort()
+        dns[:] = sorted(d for d in dns if not d.startswith("."))
         for fn in sorted(fns):
+            if fn.startswith("."):
+                continue
             full = os.path.join(dp, fn)
+            if fn == "SKILL.md":
+                with open(full, "r", encoding="utf-8", errors="ignore") as sf:
+                    if "<!-- zragy-dynamic-model -->" in sf.read():
+                        continue
             rel = os.path.relpath(full, ROOT).replace("\\", "/")
             files.append((full, rel, 0o644))
     return files
@@ -68,6 +74,15 @@ def build_zip(files):
 
 def stage_dir(files, out_dir):
     out_dir = os.path.abspath(out_dir)
+    root_abs = os.path.abspath(ROOT)
+    home_abs = os.path.abspath(os.path.expanduser("~"))
+    if (
+        out_dir == os.path.abspath(os.sep)
+        or out_dir == root_abs
+        or out_dir == home_abs
+        or root_abs.startswith(out_dir + os.sep)
+    ):
+        raise SystemExit(f"Refusing unsafe --stage directory: {out_dir}")
     if os.path.exists(out_dir):
         shutil.rmtree(out_dir)
     os.makedirs(out_dir, exist_ok=True)

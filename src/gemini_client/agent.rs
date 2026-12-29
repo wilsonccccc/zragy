@@ -296,6 +296,7 @@ pub fn parse_graphql_agent_reply(
     let mut req_id = fallback_req.to_string();
     let mut resp_id = fallback_resp.to_string();
     let mut best_text = String::new();
+    let mut has_done_text = false;
     let mut image_urls: Vec<String> = Vec::new();
     let mut first_err: Option<(String, String)> = None;
 
@@ -446,8 +447,14 @@ pub fn parse_graphql_agent_reply(
                 }
             }
         }
-        if frame_text.len() >= best_text.len() && !frame_text.trim().is_empty() {
-            best_text = frame_text;
+        let is_done_phase = gen.get("phase").and_then(|v| v.as_str()) == Some("DONE");
+        if !frame_text.trim().is_empty() {
+            if is_done_phase {
+                best_text = frame_text;
+                has_done_text = true;
+            } else if !has_done_text && frame_text.len() >= best_text.len() {
+                best_text = frame_text;
+            }
         }
     }
 
@@ -509,6 +516,10 @@ fn is_xsrf_400(code: u16, body: &str) -> bool {
     lower.contains("xsrf") || lower.contains("invalid_argument")
 }
 
+pub fn should_retry_agent_xsrf(code: u16, body: &str, used_cached_xsrf: bool) -> bool {
+    is_xsrf_400(code, body) || (used_cached_xsrf && code == 400)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn send_agent_chat(
     cookie: &str,
@@ -526,7 +537,8 @@ pub fn send_agent_chat(
     if !meta.agent_supported {
         return Err(ClientError::Parse("agent_unsupported".to_string()));
     }
-    let mut xsrf = if !cached_xsrf.trim().is_empty() {
+    let used_cached_xsrf = !cached_xsrf.trim().is_empty();
+    let mut xsrf = if used_cached_xsrf {
         cached_xsrf.trim().to_string()
     } else {
         fetch_graphql_xsrf(cookie)?
@@ -655,7 +667,7 @@ pub fn send_agent_chat(
         true,
     )?;
 
-    if is_xsrf_400(code, &resp) {
+    if should_retry_agent_xsrf(code, &resp, used_cached_xsrf) {
         if let Ok(fresh_xsrf) = fetch_graphql_xsrf(cookie) {
             xsrf = fresh_xsrf;
             let retry = curl_request_meta(

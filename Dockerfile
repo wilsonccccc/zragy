@@ -1,10 +1,10 @@
 FROM rust:1.85-slim-bookworm AS builder
 
 WORKDIR /src
-COPY Cargo.toml ./
+COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 
-RUN cargo build --release --bin zragy-mcp
+RUN cargo build --release --locked --bin zragy-mcp
 
 FROM debian:bookworm-slim
 

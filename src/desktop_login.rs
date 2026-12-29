@@ -171,6 +171,9 @@ pub fn find_chromium_browser() -> Option<PathBuf> {
 }
 
 pub fn validate_loopback_ws_url(ws_url: &str) -> Result<(u16, String), String> {
+    if ws_url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("CDP WebSocket URL contains invalid control/whitespace characters".to_string());
+    }
     let rest = ws_url
         .strip_prefix("ws://")
         .ok_or_else(|| "CDP WebSocket URL must use ws:// scheme".to_string())?;
@@ -178,6 +181,9 @@ pub fn validate_loopback_ws_url(ws_url: &str) -> Result<(u16, String), String> {
         Some(idx) => (&rest[..idx], &rest[idx..]),
         None => (rest, "/"),
     };
+    if !path.starts_with('/') {
+        return Err("CDP WebSocket URL path must start with /".to_string());
+    }
     let (host, port_str) = host_port
         .rsplit_once(':')
         .ok_or_else(|| "CDP WebSocket URL missing port".to_string())?;
@@ -213,8 +219,8 @@ fn decode_chunked_body(raw: &[u8]) -> Result<Vec<u8>, String> {
         if size == 0 {
             break;
         }
-        if pos + size > raw.len() {
-            return Err("truncated chunked HTTP body".to_string());
+        if size > 4 * 1024 * 1024 || size > raw.len().saturating_sub(pos) {
+            return Err("truncated or oversized chunked HTTP body".to_string());
         }
         out.extend_from_slice(&raw[pos..pos + size]);
         pos += size;
@@ -509,6 +515,9 @@ pub fn cdp_call(ws_url: &str, method: &str, params: JsonValue) -> Result<JsonVal
                 frag.extend_from_slice(&payload);
             }
             0x0 => {
+                if frag.len().saturating_add(payload.len()) > 16 * 1024 * 1024 {
+                    return Err("CDP WS fragmented message too large".to_string());
+                }
                 frag.extend_from_slice(&payload);
             }
             _ => continue,
@@ -585,8 +594,13 @@ pub fn fetch_google_cookies_via_cdp(port: u16) -> Result<(String, bool), String>
     if let Ok(ver_json) = http_get_local(port, "/json/version") {
         if let Ok(val) = parse_json(&ver_json) {
             if let Some(ws_url) = val.get("webSocketDebuggerUrl").and_then(|v| v.as_str()) {
-                if let Ok(res) = cdp_call(ws_url, "Storage.getCookies", obj(vec![])) {
-                    return Ok(extract_google_cookies_from_cdp_result(&res));
+                if validate_loopback_ws_url(ws_url)
+                    .map(|(p, _)| p == port)
+                    .unwrap_or(false)
+                {
+                    if let Ok(res) = cdp_call(ws_url, "Storage.getCookies", obj(vec![])) {
+                        return Ok(extract_google_cookies_from_cdp_result(&res));
+                    }
                 }
             }
         }
@@ -601,6 +615,10 @@ pub fn fetch_google_cookies_via_cdp(port: u16) -> Result<(String, bool), String>
                 continue;
             }
             if let Some(ws_url) = target.get("webSocketDebuggerUrl").and_then(|v| v.as_str()) {
+                let (ws_port, _) = validate_loopback_ws_url(ws_url)?;
+                if ws_port != port {
+                    return Err(format!("refusing CDP WS port mismatch: {} != {}", ws_port, port));
+                }
                 let res = cdp_call(ws_url, "Network.getAllCookies", obj(vec![]))?;
                 return Ok(extract_google_cookies_from_cdp_result(&res));
             }
@@ -638,14 +656,60 @@ fn close_browser_cdp(port: u16) {
     if let Ok(ver_json) = http_get_local(port, "/json/version") {
         if let Ok(val) = parse_json(&ver_json) {
             if let Some(ws_url) = val.get("webSocketDebuggerUrl").and_then(|v| v.as_str()) {
-                let _ = cdp_call(ws_url, "Browser.close", obj(vec![]));
+                if validate_loopback_ws_url(ws_url)
+                    .map(|(p, _)| p == port)
+                    .unwrap_or(false)
+                {
+                    let _ = cdp_call(ws_url, "Browser.close", obj(vec![]));
+                }
             }
         }
     }
 }
 
+fn is_windows_reserved_name(slug: &str) -> bool {
+    let stem = slug.split('.').next().unwrap_or(slug);
+    matches!(
+        stem,
+        "con"
+            | "prn"
+            | "aux"
+            | "nul"
+            | "com1"
+            | "com2"
+            | "com3"
+            | "com4"
+            | "com5"
+            | "com6"
+            | "com7"
+            | "com8"
+            | "com9"
+            | "lpt1"
+            | "lpt2"
+            | "lpt3"
+            | "lpt4"
+            | "lpt5"
+            | "lpt6"
+            | "lpt7"
+            | "lpt8"
+            | "lpt9"
+    )
+}
+
 pub fn profile_dir_for_email(base: &Path, email_or_id: &str) -> PathBuf {
     let raw = email_or_id.trim().to_ascii_lowercase();
+    let is_clean_simple = !raw.is_empty()
+        && raw.len() <= 64
+        && !raw.starts_with('.')
+        && !raw.ends_with('.')
+        && !raw.contains("..")
+        && raw
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '@' || ch == '.' || ch == '_' || ch == '-');
+    if is_clean_simple && !is_windows_reserved_name(&raw) {
+        return base.join("profiles").join(raw);
+    }
+
     let mut slug = String::with_capacity(raw.len());
     for ch in raw.chars() {
         if ch.is_ascii_alphanumeric() || ch == '@' || ch == '.' || ch == '_' || ch == '-' {
@@ -660,9 +724,17 @@ pub fn profile_dir_for_email(base: &Path, email_or_id: &str) -> PathBuf {
         sanitized = sanitized.replace("..", "_");
     }
     let final_slug = if sanitized.is_empty() {
-        "default"
+        "default".to_string()
     } else {
-        sanitized.as_str()
+        let prefix: String = sanitized.chars().take(48).collect();
+        let prefix = prefix.trim_matches('.');
+        let hash = crate::storage::fnv1a_hex(&raw);
+        let base_part = if prefix.is_empty() || is_windows_reserved_name(prefix) {
+            "acc"
+        } else {
+            prefix
+        };
+        format!("{}-{}", base_part, &hash[..8])
     };
     base.join("profiles").join(final_slug)
 }
@@ -722,13 +794,21 @@ fn finalize_login(
 ) -> Result<LoginOutcome, String> {
     let (meta, models) = sync_models(&cookie).map_err(|e| format!("{:?}", e))?;
     let email = email_override
-        .map(|s| s.trim().to_ascii_lowercase())
+        .map(|s| {
+            s.replace("---", "-")
+                .chars()
+                .filter(|c| !c.is_control() && !matches!(c, ':' | '"' | '\'' | '`'))
+                .take(128)
+                .collect::<String>()
+                .trim()
+                .to_ascii_lowercase()
+        })
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| meta.email.trim().to_ascii_lowercase());
     let id = if !email.is_empty() {
         account_id_from_email(&email)
     } else {
-        account_id_from_email(&cookie[..cookie.len().min(32)])
+        account_id_from_email(&cookie)
     };
     let models_count = models.len();
     let agent_supported = meta.agent_supported;
@@ -799,6 +879,7 @@ pub fn desktop_browser_login(base: &Path, timeout_secs: u64) -> Result<LoginOutc
 
     let child = Command::new(&browser)
         .arg(format!("--user-data-dir={}", profile_dir.display()))
+        .arg("--remote-debugging-address=127.0.0.1")
         .arg(format!("--remote-debugging-port={}", port))
         .arg("--no-first-run")
         .arg("--no-default-browser-check")
@@ -888,6 +969,7 @@ pub fn refresh_cookies_headless(
     let child = Command::new(&browser)
         .arg("--headless=new")
         .arg(format!("--user-data-dir={}", profile_dir.display()))
+        .arg("--remote-debugging-address=127.0.0.1")
         .arg(format!("--remote-debugging-port={}", port))
         .arg("--no-first-run")
         .arg("--no-default-browser-check")

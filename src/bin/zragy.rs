@@ -7,14 +7,14 @@ use zragy::desktop_login::{desktop_browser_login, import_cookies_and_sync};
 use zragy::doctor::run_doctor;
 use zragy::gemini_client::{
     ensure_fresh_account_cookie, is_gemini_generic_error_reply, list_remote_chats,
-    looks_like_image_request, pick_model, poll_and_download_video_to, read_remote_chat,
+    looks_like_image_request_with_media, pick_model, poll_and_download_video_to, read_remote_chat,
     send_chat_auto, start_video_generation, sync_models, ClientError, FEATURE_MODE_NANO_BANANA,
 };
 use zragy::storage::{
     account_id_from_email, current_day_key, load_accounts, load_config, load_relay, now_ms,
     parse_netscape_cookies_txt, pick_ready_account, preview_cache_dir, record_usage,
     remove_account, remove_all_accounts, save_account, save_config,
-    save_preview_media_to_gallery, sync_dynamic_model_skills, zragy_home, Account,
+    save_preview_media_to_gallery_in, sync_dynamic_model_skills, zragy_home, Account,
 };
 
 fn usage() {
@@ -436,7 +436,7 @@ fn main() {
                     let id = if !email.is_empty() {
                         account_id_from_email(&email)
                     } else {
-                        account_id_from_email(&cookie[..cookie.len().min(32)])
+                        account_id_from_email(&cookie)
                     };
                     let acc = Account {
                         id: id.clone(),
@@ -561,7 +561,7 @@ fn main() {
                         && reply.images.is_empty()
                         && is_gemini_generic_error_reply(&reply.text)
                     {
-                        if looks_like_image_request(&prompt) {
+                        if looks_like_image_request_with_media(&prompt, !files.is_empty()) {
                             if let Ok((r2, _)) = send_chat_auto(
                                 &base,
                                 &mut accounts[idx],
@@ -581,13 +581,13 @@ fn main() {
                                     reply = r2;
                                 }
                             }
-                        } else if used == "agent" {
+                        } else if used == "agent" || !files.is_empty() {
                             if let Ok((r2, _)) = send_chat_auto(
                                 &base,
                                 &mut accounts[idx],
                                 &prompt,
-                                &model_id,
-                                mode_cat,
+                                "",
+                                0,
                                 &effort,
                                 "",
                                 "",
@@ -772,7 +772,7 @@ fn main() {
             };
             let cfg = load_config(&base);
             let relay = load_relay(&base, &session_key, &cfg.default_model);
-            match save_preview_media_to_gallery(&relay.last_preview_media, selector) {
+            match save_preview_media_to_gallery_in(&base, &relay.last_preview_media, selector) {
                 Ok(saved) => {
                     for (name, dest) in saved {
                         println!("saved: {} -> {}", name, dest);

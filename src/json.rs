@@ -164,10 +164,13 @@ pub fn write_escaped_string(s: &str, out: &mut String) {
     out.push('"');
 }
 
+const MAX_JSON_DEPTH: usize = 128;
+
 pub fn parse_json(input: &str) -> Result<JsonValue, String> {
     let mut parser = Parser {
         bytes: input.as_bytes(),
         pos: 0,
+        depth: 0,
     };
     parser.skip_ws();
     let val = parser.parse_value()?;
@@ -181,6 +184,7 @@ pub fn parse_json(input: &str) -> Result<JsonValue, String> {
 struct Parser<'a> {
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -250,17 +254,26 @@ impl<'a> Parser<'a> {
                         b'u' => {
                             let code = self.parse_hex4()?;
                             if (0xD800..=0xDBFF).contains(&code) {
-                                if self.next() == Some(b'\\') && self.next() == Some(b'u') {
-                                    let low = self.parse_hex4()?;
-                                    if (0xDC00..=0xDFFF).contains(&low) {
-                                        let combined = 0x10000
-                                            + (((code as u32 - 0xD800) << 10)
-                                                | (low as u32 - 0xDC00));
-                                        if let Some(ch) = char::from_u32(combined) {
-                                            out.push(ch);
+                                let mut decoded = None;
+                                if let Some(slice) = self.bytes.get(self.pos..self.pos + 6) {
+                                    if &slice[0..2] == b"\\u" {
+                                        if let Some(low) = std::str::from_utf8(&slice[2..6])
+                                            .ok()
+                                            .and_then(|s| u16::from_str_radix(s, 16).ok())
+                                        {
+                                            if (0xDC00..=0xDFFF).contains(&low) {
+                                                self.pos += 6;
+                                                let combined = 0x10000
+                                                    + (((code as u32 - 0xD800) << 10)
+                                                        | (low as u32 - 0xDC00));
+                                                decoded = char::from_u32(combined);
+                                            }
                                         }
                                     }
                                 }
+                                out.push(decoded.unwrap_or('\u{FFFD}'));
+                            } else if (0xDC00..=0xDFFF).contains(&code) {
+                                out.push('\u{FFFD}');
                             } else if let Some(ch) = char::from_u32(code as u32) {
                                 out.push(ch);
                             }
@@ -334,48 +347,71 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_array(&mut self) -> Result<JsonValue, String> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err("maximum JSON nesting depth exceeded".to_string());
+        }
+        self.depth += 1;
         self.next();
         let mut items = Vec::new();
         self.skip_ws();
         if self.peek() == Some(b']') {
             self.next();
+            self.depth -= 1;
             return Ok(JsonValue::Array(items));
         }
-        loop {
-            items.push(self.parse_value()?);
+        let res = loop {
+            match self.parse_value() {
+                Ok(v) => items.push(v),
+                Err(e) => break Err(e),
+            }
             self.skip_ws();
             match self.next() {
                 Some(b',') => continue,
-                Some(b']') => return Ok(JsonValue::Array(items)),
-                _ => return Err(format!("expected ',' or ']' at offset {}", self.pos)),
+                Some(b']') => break Ok(JsonValue::Array(items)),
+                _ => break Err(format!("expected ',' or ']' at offset {}", self.pos)),
             }
-        }
+        };
+        self.depth -= 1;
+        res
     }
 
     fn parse_object(&mut self) -> Result<JsonValue, String> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err("maximum JSON nesting depth exceeded".to_string());
+        }
+        self.depth += 1;
         self.next();
         let mut map = BTreeMap::new();
         self.skip_ws();
         if self.peek() == Some(b'}') {
             self.next();
+            self.depth -= 1;
             return Ok(JsonValue::Object(map));
         }
-        loop {
+        let res = loop {
             self.skip_ws();
-            let key = self.parse_string()?;
+            let key = match self.parse_string() {
+                Ok(k) => k,
+                Err(e) => break Err(e),
+            };
             self.skip_ws();
             if self.next() != Some(b':') {
-                return Err(format!("expected ':' at offset {}", self.pos));
+                break Err(format!("expected ':' at offset {}", self.pos));
             }
-            let val = self.parse_value()?;
+            let val = match self.parse_value() {
+                Ok(v) => v,
+                Err(e) => break Err(e),
+            };
             map.insert(key, val);
             self.skip_ws();
             match self.next() {
                 Some(b',') => continue,
-                Some(b'}') => return Ok(JsonValue::Object(map)),
-                _ => return Err(format!("expected ',' or '}}' at offset {}", self.pos)),
+                Some(b'}') => break Ok(JsonValue::Object(map)),
+                _ => break Err(format!("expected ',' or '}}' at offset {}", self.pos)),
             }
-        }
+        };
+        self.depth -= 1;
+        res
     }
 }
 

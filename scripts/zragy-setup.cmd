@@ -9,32 +9,26 @@ if defined USERPROFILE (
     set "CACHE_BIN=%HOME%\.config\zragy\bin"
 )
 
-set "VER=1.3.8-zr"
+set "VER=1.3.10-zr"
 if exist "%PLUGIN_DIR%\plugin.json" (
-    for /f "usebackq delims=" %%V in (`powershell -NoProfile -Command "$p = $env:PLUGIN_DIR + '\plugin.json'; (Get-Content -Raw -LiteralPath $p | ConvertFrom-Json).version" 2^>nul`) do (
+    for /f "usebackq delims=" %%V in (`powershell -NoProfile -Command "$p = Join-Path $env:PLUGIN_DIR 'plugin.json'; $v = [string](Get-Content -Raw -LiteralPath $p | ConvertFrom-Json).version; if ($v -match '^[0-9A-Za-z._-]+$') { $v }" 2^>nul`) do (
         if not "%%V"=="" set "VER=%%V"
     )
 )
 
 if not exist "%CACHE_BIN%" mkdir "%CACHE_BIN%" 2>nul
-set "URL=https://github.com/zamallrock/zragy/releases/download/v%VER%/zragy-windows-x86_64.zip"
-set "TMP_WORK=%TEMP%\zragy-setup-%RANDOM%"
-mkdir "%TMP_WORK%" 2>nul
-set "TMP_ZIP=%TMP_WORK%\zragy.zip"
+set "ASSET=zragy-windows-x86_64.zip"
+set "URL=https://github.com/zamallrock/zragy/releases/download/v%VER%/%ASSET%"
+set "SUMS_URL=https://github.com/zamallrock/zragy/releases/download/v%VER%/SHA256SUMS.txt"
 
-echo [1/3] Downloading ZRagy v%VER% Windows binaries...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri $env:URL -OutFile $env:TMP_ZIP -UseBasicParsing; Expand-Archive -Force -LiteralPath $env:TMP_ZIP -DestinationPath $env:TMP_WORK; exit 0 } catch { exit 1 }"
+echo [1/3] Downloading and verifying ZRagy v%VER% Windows binaries...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; $work = Join-Path $env:CACHE_BIN ('.tmp-' + [Guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Force -Path $work | Out-Null; $zip = Join-Path $work $env:ASSET; $sums = Join-Path $work 'SHA256SUMS.txt'; Invoke-WebRequest -Uri $env:SUMS_URL -OutFile $sums -UseBasicParsing; Invoke-WebRequest -Uri $env:URL -OutFile $zip -UseBasicParsing; $line = Get-Content -LiteralPath $sums | Where-Object { $_ -match ('^[0-9a-fA-F]{64}\s+\*?' + [regex]::Escape($env:ASSET) + '$') } | Select-Object -First 1; if (-not $line) { throw 'SHA-256 entry missing' }; $expected = ($line -split '\s+')[0].ToLower(); $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower(); if ($actual -ne $expected) { throw 'SHA-256 mismatch' }; Expand-Archive -Force -LiteralPath $zip -DestinationPath $work; foreach ($b in 'zragy','zragy-hook','zragy-mcp') { $src = Join-Path $work ($b + '.exe'); if (-not (Test-Path -LiteralPath $src)) { throw ('Missing binary: ' + $b) }; Move-Item -Force -LiteralPath $src -Destination (Join-Path $env:CACHE_BIN ($b + '.exe')) }; Remove-Item -Recurse -Force -LiteralPath $work; exit 0 } catch { Write-Error $_; if ($work -and (Test-Path -LiteralPath $work)) { Remove-Item -Recurse -Force -LiteralPath $work }; exit 1 }"
 if errorlevel 1 (
-    rmdir /s /q "%TMP_WORK%" 2>nul
-    echo ERROR: Failed to download %URL% 1>&2
+    echo ERROR: Failed to download or verify %URL% 1>&2
     exit /b 1
 )
 
-for %%B in (zragy zragy-hook zragy-mcp) do (
-    if exist "%TMP_WORK%\%%B.exe" move /y "%TMP_WORK%\%%B.exe" "%CACHE_BIN%\%%B.exe" >nul
-)
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$utf8 = [System.Text.UTF8Encoding]::new($false); [System.IO.File]::WriteAllText((Join-Path $env:CACHE_BIN '.version'), ($env:VER + \"`n\"), $utf8)"
-rmdir /s /q "%TMP_WORK%" 2>nul
 
 echo [2/3] Configuring hooks.json and mcp_config.json for native Windows execution...
 set "HOOK_EXE=%CACHE_BIN%\zragy-hook.exe"

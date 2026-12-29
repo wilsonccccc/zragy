@@ -6,7 +6,7 @@ use super::{
     FEATURE_MODE_VEO,
 };
 use crate::json::{parse_json, JsonValue};
-use crate::storage::{now_ms, preview_cache_dir, prune_preview_cache, zragy_home};
+use crate::storage::{ensure_dir_0700, now_ms, preview_cache_dir, prune_preview_cache, zragy_home};
 use std::env;
 use std::fs;
 use std::io::Write;
@@ -138,16 +138,24 @@ impl Drop for TempFileGuard {
 }
 
 fn compress_video_for_upload(src: &Path, orig_len: u64) -> Option<PathBuf> {
-    let out = env::temp_dir().join(format!("zragy-vid-{}-{}.mp4", std::process::id(), now_ms()));
+    let tmp_dir = zragy_home().join("cache").join("tmp");
+    ensure_dir_0700(&tmp_dir).ok()?;
+    let out = tmp_dir.join(format!("zragy-vid-{}-{}.mp4", std::process::id(), now_ms()));
+    let safe_src = if src.is_relative() {
+        PathBuf::from(".").join(src)
+    } else {
+        src.to_path_buf()
+    };
     let run_pass = |fps_args: &[&str], vf: &str| -> bool {
         let mut cmd = Command::new("ffmpeg");
-        cmd.arg("-y")
+        cmd.arg("-nostdin")
+            .arg("-y")
             .arg("-v")
             .arg("error")
             .arg("-skip_frame")
             .arg("nokey")
             .arg("-i")
-            .arg(src)
+            .arg(&safe_src)
             .arg("-vf")
             .arg(vf);
         for a in fps_args {
@@ -179,6 +187,7 @@ fn compress_video_for_upload(src: &Path, orig_len: u64) -> Option<PathBuf> {
     if ok {
         if let Ok(m) = fs::metadata(&out) {
             if m.len() > 0 && m.len() < orig_len {
+                set_file_mode_0600(&out);
                 return Some(out);
             }
         }
@@ -205,7 +214,30 @@ pub fn is_valid_mp4(bytes: &[u8]) -> bool {
     bytes.len() >= 12 && &bytes[4..8] == b"ftyp"
 }
 
+fn has_forbidden_path_chars(path: &Path) -> bool {
+    let s = path.to_string_lossy();
+    if s.contains('\0') || s.contains('\r') || s.contains('\n') {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        if path
+            .as_os_str()
+            .as_bytes()
+            .iter()
+            .any(|&b| matches!(b, 0 | b'\r' | b'\n'))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn check_sensitive_path_str(raw: &str) -> Option<&'static str> {
+    if raw.contains('\0') || raw.contains('\r') || raw.contains('\n') {
+        return Some("control character in path");
+    }
     let norm = raw.replace('\\', "/").to_ascii_lowercase();
     let padded = if norm.starts_with('/') {
         norm.clone()
@@ -215,18 +247,39 @@ fn check_sensitive_path_str(raw: &str) -> Option<&'static str> {
     const BLOCKED_DIRS: &[&str] = &[
         "/.config/zragy/",
         "/.config/gh/",
+        "/.config/gcloud/",
+        "/.gemini/",
         "/.keys/",
         "/.ssh/",
         "/.gnupg/",
         "/.aws/",
+        "/.azure/",
+        "/gcloud/",
         "/.kube/",
+        "/.password-store/",
+        "/.terraform.d/",
     ];
+    let is_antigravity_user_upload = padded.contains("/.gemini/")
+        && padded.contains("/.user_uploaded/")
+        && !padded.contains("/../")
+        && !padded.ends_with("/..")
+        && !padded.contains("/.system_generated/");
     for d in BLOCKED_DIRS {
+        if *d == "/.gemini/" && is_antigravity_user_upload {
+            continue;
+        }
         if padded.contains(d) {
             return Some("credential directory");
         }
     }
-    if padded.ends_with("/.gemini/config/config.json") {
+    if padded.ends_with("/local state")
+        || padded.ends_with("/.docker/config.json")
+        || padded.ends_with("/.cargo/credentials")
+        || padded.ends_with("/.cargo/credentials.toml")
+        || padded.ends_with("/etc/shadow")
+        || padded.ends_with("/etc/gshadow")
+        || padded.ends_with("/etc/master.passwd")
+    {
         return Some("config secret file");
     }
     let base = padded.rsplit('/').next().unwrap_or("");
@@ -236,20 +289,66 @@ fn check_sensitive_path_str(raw: &str) -> Option<&'static str> {
     const BLOCKED_NAMES: &[&str] = &[
         ".netrc",
         "_netrc",
+        ".curlrc",
+        "_curlrc",
+        ".pgpass",
+        ".htpasswd",
+        ".vault-token",
+        ".git-credentials",
+        ".npmrc",
+        ".pypirc",
+        ".bash_history",
+        ".zsh_history",
+        ".sh_history",
+        ".python_history",
+        ".node_repl_history",
+        "consolehost_history.txt",
         "hosts.yml",
+        "cookies",
+        "cookies-journal",
         "cookies.txt",
+        "cookies.json",
+        "cookies.sqlite",
+        "cookies.sqlite-wal",
+        "cookies.sqlite-shm",
+        "cookies.binarycookies",
+        "key3.db",
+        "key4.db",
+        "cert9.db",
+        "logins.json",
+        "login data",
+        "web data",
+        "login.keychain",
+        "login.keychain-db",
+        "keychain.db",
+        "ntuser.dat",
         ".local-secrets",
         "id_rsa",
         "id_dsa",
         "id_ecdsa",
+        "id_ecdsa_sk",
         "id_ed25519",
+        "id_ed25519_sk",
         "credentials",
         "credentials.json",
+        "secrets.json",
+        "secrets.yml",
+        "secrets.yaml",
         "service-account.json",
         "token.json",
+        "terraform.tfstate",
+        "terraform.tfstate.backup",
     ];
     if BLOCKED_NAMES.contains(&base) {
         return Some("credential file");
+    }
+    if base.contains("cookies")
+        && (base.ends_with(".txt") || base.ends_with(".json") || base.ends_with(".sqlite"))
+    {
+        return Some("browser cookie store");
+    }
+    if base.ends_with(".tfstate") || base.ends_with(".tfstate.backup") {
+        return Some("infrastructure state file");
     }
     if base == ".env"
         || (base.starts_with(".env.")
@@ -262,8 +361,16 @@ fn check_sensitive_path_str(raw: &str) -> Option<&'static str> {
         ".jks",
         ".p12",
         ".pfx",
+        ".p8",
         ".pem",
         ".key",
+        ".ppk",
+        ".keychain",
+        ".keychain-db",
+        ".kdb",
+        ".1pif",
+        ".age",
+        ".ovpn",
         ".pass",
         ".kdbx",
     ];
@@ -275,13 +382,55 @@ fn check_sensitive_path_str(raw: &str) -> Option<&'static str> {
     None
 }
 
+fn normalize_path_for_prefix(p: &Path) -> String {
+    let mut s = p.to_string_lossy().replace('\\', "/");
+    if let Some(rest) = s.strip_prefix("//?/") {
+        s = rest.to_string();
+    } else if let Some(rest) = s.strip_prefix("//./") {
+        s = rest.to_string();
+    }
+    while s.ends_with('/') && s.len() > 1 {
+        s.pop();
+    }
+    s.to_ascii_lowercase()
+}
+
+fn is_within_dir(candidate: &Path, root: &Path) -> bool {
+    let c_norm = normalize_path_for_prefix(candidate);
+    let r_norm = normalize_path_for_prefix(root);
+    if !r_norm.is_empty() && (c_norm == r_norm || c_norm.starts_with(&format!("{}/", r_norm))) {
+        return true;
+    }
+    if let (Ok(c), Ok(r)) = (fs::canonicalize(candidate), fs::canonicalize(root)) {
+        let cc = normalize_path_for_prefix(&c);
+        let rr = normalize_path_for_prefix(&r);
+        if !rr.is_empty() && (cc == rr || cc.starts_with(&format!("{}/", rr))) {
+            return true;
+        }
+    }
+    false
+}
+
 pub fn is_sensitive_upload_path(path: &Path) -> Option<&'static str> {
+    if has_forbidden_path_chars(path) {
+        return Some("control character in path");
+    }
     if let Some(reason) = check_sensitive_path_str(&path.to_string_lossy()) {
         return Some(reason);
     }
+    let home_dir = zragy_home();
+    if is_within_dir(path, &home_dir) {
+        return Some("credential directory");
+    }
     if let Ok(canon) = fs::canonicalize(path) {
+        if has_forbidden_path_chars(&canon) {
+            return Some("control character in path");
+        }
         if let Some(reason) = check_sensitive_path_str(&canon.to_string_lossy()) {
             return Some(reason);
+        }
+        if is_within_dir(&canon, &home_dir) {
+            return Some("credential directory");
         }
     }
     None
@@ -320,15 +469,28 @@ pub fn is_allowed_google_media_url(url: &str) -> bool {
 
 pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, ClientError> {
     let p = Path::new(file_path);
+    if has_forbidden_path_chars(p) {
+        return Err(ClientError::Network(
+            "upload blocked for security: invalid control character in path".to_string(),
+        ));
+    }
     if let Some(reason) = is_sensitive_upload_path(p) {
         return Err(ClientError::Network(format!(
             "upload blocked for security: sensitive file ({})",
             reason
         )));
     }
-    let meta = fs::metadata(p)
+    let canon_p = fs::canonicalize(p)
         .map_err(|e| ClientError::Network(format!("cannot read file {:?}: {}", p, e)))?;
-    if !meta.is_file() {
+    if let Some(reason) = is_sensitive_upload_path(&canon_p) {
+        return Err(ClientError::Network(format!(
+            "upload blocked for security: sensitive file ({})",
+            reason
+        )));
+    }
+    let meta = fs::symlink_metadata(&canon_p)
+        .map_err(|e| ClientError::Network(format!("cannot read file {:?}: {}", p, e)))?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
         return Err(ClientError::Network(format!("not a regular file: {:?}", p)));
     }
     let len = meta.len();
@@ -337,7 +499,7 @@ pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, Client
     }
     let is_video = is_video_ext(file_path);
     let _temp_guard = if is_video && len > 2 * 1024 * 1024 && len <= 200 * 1024 * 1024 {
-        TempFileGuard(compress_video_for_upload(p, len))
+        TempFileGuard(compress_video_for_upload(&canon_p, len))
     } else {
         TempFileGuard(None)
     };
@@ -359,7 +521,7 @@ pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, Client
             .and_then(|n| n.to_str())
             .unwrap_or("attachment")
             .to_string();
-        (p.to_path_buf(), len, guess_mime_type(file_path), fname)
+        (canon_p, len, guess_mime_type(file_path), fname)
     };
     if upload_len > 25 * 1024 * 1024 {
         let hint = if is_video {
@@ -373,6 +535,11 @@ pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, Client
         )));
     }
     let upload_path_str = upload_path_buf.to_string_lossy().to_string();
+    if has_forbidden_path_chars(Path::new(&upload_path_str)) {
+        return Err(ClientError::Network(
+            "upload blocked for security: invalid control character in path".to_string(),
+        ));
+    }
 
     let mut cfg = String::new();
     cfg.push_str("url = \"https://push.clients6.google.com/upload/\"\n");
@@ -380,6 +547,8 @@ pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, Client
     cfg.push_str("silent\n");
     cfg.push_str("show-error\n");
     cfg.push_str("compressed\n");
+    cfg.push_str("proto = \"=https\"\n");
+    cfg.push_str("proto-redir = \"=https\"\n");
     cfg.push_str("max-time = 90\n");
     cfg.push_str("header = \"Expect:\"\n");
     cfg.push_str("write-out = \"\\n__ZRAGY_HTTP__:%{http_code}\"\n");
@@ -397,7 +566,7 @@ pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, Client
     cfg.push_str(&format!("data-binary = \"@{}\"\n", curl_escape_cfg(&upload_path_str)));
 
     let mut cmd = Command::new("curl");
-    cmd.arg("--config").arg("-");
+    cmd.arg("-q").arg("--config").arg("-");
     if let Ok(ca) = env::var("SSL_CERT_FILE") {
         if !ca.trim().is_empty() {
             cmd.env("SSL_CERT_FILE", ca);
@@ -437,15 +606,123 @@ pub fn upload_file(cookie: &str, file_path: &str) -> Result<UploadedFile, Client
     }
     if code != 200 || !body.starts_with('/') {
         return Err(ClientError::Network(format!(
-            "upload unexpected HTTP {}: {}",
-            code,
-            &body[..body.len().min(120)]
+            "upload unexpected HTTP {}",
+            code
         )));
     }
     Ok(UploadedFile {
         upload_path: body,
         filename,
     })
+}
+
+fn set_file_mode_0600(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+}
+
+fn resolve_redirect_url(current: &str, location: &str) -> Option<String> {
+    let loc = location.trim();
+    if loc.is_empty() {
+        return None;
+    }
+    if loc.starts_with("https://") {
+        return Some(loc.to_string());
+    }
+    if loc.starts_with('/') {
+        let rest = current.strip_prefix("https://")?;
+        let origin_end = rest.find(&['/', '?', '#'][..]).unwrap_or(rest.len());
+        let origin = &rest[..origin_end];
+        return Some(format!("https://{}{}", origin, loc));
+    }
+    None
+}
+
+fn download_google_media_to_tmp(
+    min_cookie: &str,
+    initial_url: &str,
+    tmp_path: &Path,
+    max_time_secs: u64,
+    label: &str,
+) -> Result<u16, ClientError> {
+    let mut current_url = initial_url.to_string();
+    let tmp_str = tmp_path.to_string_lossy().to_string();
+    for hop in 0..=5 {
+        if !is_allowed_google_media_url(&current_url) {
+            let _ = fs::remove_file(tmp_path);
+            let msg = if hop == 0 {
+                format!("{} download blocked for security: disallowed URL host", label)
+            } else {
+                format!(
+                    "{} redirect blocked for security: disallowed URL host",
+                    label
+                )
+            };
+            return Err(ClientError::Network(msg));
+        }
+
+        let mut cfg = String::new();
+        cfg.push_str(&format!("url = \"{}\"\n", curl_escape_cfg(&current_url)));
+        cfg.push_str("silent\n");
+        cfg.push_str("show-error\n");
+        cfg.push_str("proto = \"=https\"\n");
+        cfg.push_str(&format!("max-time = {}\n", max_time_secs));
+        cfg.push_str(&format!("output = \"{}\"\n", curl_escape_cfg(&tmp_str)));
+        cfg.push_str("write-out = \"%{http_code}|%{redirect_url}\"\n");
+        cfg.push_str("user-agent = \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\"\n");
+        cfg.push_str(&format!(
+            "header = \"Cookie: {}\"\n",
+            curl_escape_cfg(min_cookie)
+        ));
+
+        let mut cmd = Command::new("curl");
+        cmd.arg("-q").arg("--config").arg("-");
+        if let Ok(ca) = env::var("SSL_CERT_FILE") {
+            if !ca.trim().is_empty() {
+                cmd.env("SSL_CERT_FILE", ca);
+            }
+        }
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| ClientError::Network(format!("spawn curl {} download failed: {}", label, e)))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(cfg.as_bytes());
+        }
+        let out = child.wait_with_output().map_err(|e| {
+            let _ = fs::remove_file(tmp_path);
+            ClientError::Network(format!("wait curl {} download failed: {}", label, e))
+        })?;
+        set_file_mode_0600(tmp_path);
+        if !out.status.success() {
+            let _ = fs::remove_file(tmp_path);
+            return Err(ClientError::Network(format!("{} HTTP download failed", label)));
+        }
+        let meta = String::from_utf8_lossy(&out.stdout).to_string();
+        let (code_str, redir_str) = meta.trim().split_once('|').unwrap_or((meta.trim(), ""));
+        let code = code_str.trim().parse::<u16>().unwrap_or(0);
+        if matches!(code, 301 | 302 | 303 | 307 | 308) {
+            let _ = fs::remove_file(tmp_path);
+            let next_url = resolve_redirect_url(&current_url, redir_str).ok_or_else(|| {
+                ClientError::Network(format!(
+                    "{} redirect blocked for security: invalid redirect URL",
+                    label
+                ))
+            })?;
+            current_url = next_url;
+            continue;
+        }
+        return Ok(code);
+    }
+    let _ = fs::remove_file(tmp_path);
+    Err(ClientError::Network(format!("{} download too many redirects", label)))
 }
 
 pub fn download_generated_image(
@@ -465,8 +742,7 @@ pub fn download_generated_image(
             "missing session cookie for image download".to_string(),
         ));
     }
-    fs::create_dir_all(out_dir)
-        .map_err(|e| ClientError::Network(format!("create_dir_all {:?}: {}", out_dir, e)))?;
+    ensure_dir_0700(out_dir).map_err(ClientError::Network)?;
 
     let candidates = [format!("{}=s2048", image_url), image_url.to_string()];
     let mut last_err = String::from("image download failed");
@@ -474,64 +750,25 @@ pub fn download_generated_image(
 
     for (attempt, target_url) in candidates.iter().enumerate() {
         let tmp_path = out_dir.join(format!(".zragy-tmp-{}-{}-{}.bin", ts, index, attempt));
-        let tmp_str = tmp_path.to_string_lossy().to_string();
-
-        let mut cfg = String::new();
-        cfg.push_str(&format!("url = \"{}\"\n", curl_escape_cfg(target_url)));
-        cfg.push_str("silent\n");
-        cfg.push_str("show-error\n");
-        cfg.push_str("location\n");
-        cfg.push_str("location-trusted\n");
-        cfg.push_str("proto = \"=https\"\n");
-        cfg.push_str("proto-redir = \"=https\"\n");
-        cfg.push_str("max-redirs = 5\n");
-        cfg.push_str("max-time = 30\n");
-        cfg.push_str(&format!("output = \"{}\"\n", curl_escape_cfg(&tmp_str)));
-        cfg.push_str("write-out = \"%{http_code}\"\n");
-        cfg.push_str("user-agent = \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\"\n");
-        cfg.push_str(&format!("header = \"Cookie: {}\"\n", curl_escape_cfg(&min_cookie)));
-
-        let mut cmd = Command::new("curl");
-        cmd.arg("--config").arg("-");
-        if let Ok(ca) = env::var("SSL_CERT_FILE") {
-            if !ca.trim().is_empty() {
-                cmd.env("SSL_CERT_FILE", ca);
-            }
-        }
-        cmd.stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut child = match cmd.spawn() {
+        let code = match download_google_media_to_tmp(&min_cookie, target_url, &tmp_path, 30, "image")
+        {
             Ok(c) => c,
             Err(e) => {
-                last_err = format!("spawn curl download failed: {}", e);
+                last_err = e.to_string();
                 continue;
             }
         };
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(cfg.as_bytes());
-        }
-        let out = match child.wait_with_output() {
-            Ok(o) => o,
-            Err(e) => {
-                let _ = fs::remove_file(&tmp_path);
-                last_err = format!("wait curl download failed: {}", e);
-                continue;
-            }
-        };
-        let code = String::from_utf8_lossy(&out.stdout)
-            .trim()
-            .parse::<u16>()
-            .unwrap_or(0);
-        if out.status.success() && code == 200 {
+        if code == 200 {
             if let Ok(bytes) = fs::read(&tmp_path) {
                 if let Some(ext) = detect_image_ext(&bytes) {
                     let final_path = out_dir.join(format!("zragy-img-{}-{}.{}", ts, index, ext));
                     if fs::rename(&tmp_path, &final_path).is_ok() {
+                        set_file_mode_0600(&final_path);
                         return Ok(final_path);
                     }
                     // Fallback copy if cross-device rename fails.
                     if fs::write(&final_path, &bytes).is_ok() {
+                        set_file_mode_0600(&final_path);
                         let _ = fs::remove_file(&tmp_path);
                         return Ok(final_path);
                     }
@@ -589,8 +826,7 @@ fn download_veo_mp4(
             "missing session cookie for video download".to_string(),
         ));
     }
-    fs::create_dir_all(out_dir)
-        .map_err(|e| ClientError::Network(format!("create_dir_all {:?}: {}", out_dir, e)))?;
+    ensure_dir_0700(out_dir).map_err(ClientError::Network)?;
 
     let mut last_err = String::from("no valid MP4 video found");
     let ts = now_ms();
@@ -601,63 +837,24 @@ fn download_veo_mp4(
             continue;
         }
         let tmp_path = out_dir.join(format!(".zragy-veo-tmp-{}-{}.bin", ts, idx));
-        let tmp_str = tmp_path.to_string_lossy().to_string();
-
-        let mut cfg = String::new();
-        cfg.push_str(&format!("url = \"{}\"\n", curl_escape_cfg(target_url)));
-        cfg.push_str("silent\n");
-        cfg.push_str("show-error\n");
-        cfg.push_str("location\n");
-        cfg.push_str("location-trusted\n");
-        cfg.push_str("proto = \"=https\"\n");
-        cfg.push_str("proto-redir = \"=https\"\n");
-        cfg.push_str("max-redirs = 5\n");
-        cfg.push_str("max-time = 90\n");
-        cfg.push_str(&format!("output = \"{}\"\n", curl_escape_cfg(&tmp_str)));
-        cfg.push_str("write-out = \"%{http_code}\"\n");
-        cfg.push_str("user-agent = \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\"\n");
-        cfg.push_str(&format!("header = \"Cookie: {}\"\n", curl_escape_cfg(&min_cookie)));
-
-        let mut cmd = Command::new("curl");
-        cmd.arg("--config").arg("-");
-        if let Ok(ca) = env::var("SSL_CERT_FILE") {
-            if !ca.trim().is_empty() {
-                cmd.env("SSL_CERT_FILE", ca);
-            }
-        }
-        cmd.stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut child = match cmd.spawn() {
+        let code = match download_google_media_to_tmp(&min_cookie, target_url, &tmp_path, 90, "video")
+        {
             Ok(c) => c,
             Err(e) => {
-                last_err = format!("spawn curl video download failed: {}", e);
+                last_err = e.to_string();
                 continue;
             }
         };
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(cfg.as_bytes());
-        }
-        let out = match child.wait_with_output() {
-            Ok(o) => o,
-            Err(e) => {
-                let _ = fs::remove_file(&tmp_path);
-                last_err = format!("wait curl video download failed: {}", e);
-                continue;
-            }
-        };
-        let code = String::from_utf8_lossy(&out.stdout)
-            .trim()
-            .parse::<u16>()
-            .unwrap_or(0);
-        if out.status.success() && code == 200 {
+        if code == 200 {
             if let Ok(bytes) = fs::read(&tmp_path) {
                 if is_valid_mp4(&bytes) {
                     let final_path = out_dir.join(format!("zragy-veo-{}.mp4", ts));
                     if fs::rename(&tmp_path, &final_path).is_ok() {
+                        set_file_mode_0600(&final_path);
                         return Ok(final_path);
                     }
                     if fs::write(&final_path, &bytes).is_ok() {
+                        set_file_mode_0600(&final_path);
                         let _ = fs::remove_file(&tmp_path);
                         return Ok(final_path);
                     }
@@ -829,7 +1026,7 @@ pub fn extract_video_thumbnail(mp4_path: &Path, out_dir: &Path) -> Option<PathBu
     for seek in [Some("0.5"), None] {
         let _ = fs::remove_file(&thumb_path);
         let mut cmd = Command::new("ffmpeg");
-        cmd.arg("-y").arg("-loglevel").arg("error");
+        cmd.arg("-nostdin").arg("-y").arg("-loglevel").arg("error");
         if let Some(ss) = seek {
             cmd.arg("-ss").arg(ss);
         }
@@ -842,12 +1039,14 @@ pub fn extract_video_thumbnail(mp4_path: &Path, out_dir: &Path) -> Option<PathBu
             .arg("-q:v")
             .arg("4")
             .arg(&thumb_str)
+            .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         if let Ok(status) = cmd.status() {
             if status.success() {
                 if let Ok(bytes) = fs::read(&thumb_path) {
                     if !bytes.is_empty() && detect_image_ext(&bytes).is_some() {
+                        set_file_mode_0600(&thumb_path);
                         return Some(thumb_path);
                     }
                 }
@@ -924,6 +1123,7 @@ pub fn poll_and_download_video_to(
         let mut contrib_urls = Vec::new();
         let mut lh3_urls = Vec::new();
         let mut latest_text = String::new();
+        let mut wrb_error_code: Option<u64> = None;
 
         for line in resp.lines() {
             let t = line.trim();
@@ -938,6 +1138,13 @@ pub fn poll_and_download_video_to(
                 for row in rows {
                     if let Some(arr) = row.as_array() {
                         if arr.get(1).and_then(|v| v.as_str()) == Some("hNvQHb") {
+                            if wrb_error_code.is_none() {
+                                wrb_error_code = arr
+                                    .get(5)
+                                    .and_then(|v| v.as_array())
+                                    .and_then(|a| a.first())
+                                    .and_then(|v| v.as_u64());
+                            }
                             if let Some(payload_str) = arr.get(2).and_then(|v| v.as_str()) {
                                 if let Ok(payload) = parse_json(payload_str) {
                                     collect_veo_video_candidates(
@@ -997,16 +1204,35 @@ pub fn poll_and_download_video_to(
         }
 
         let lower = latest_text.to_ascii_lowercase();
-        if !lower.is_empty()
-            && !lower.contains("generating your video")
-            && !lower.contains("video is ready")
-            && !lower.contains("check back")
-            && !lower.contains("generated_video_content")
+        let explicit_refusal = [
+            "can't generate",
+            "cannot generate",
+            "unable to generate",
+            "violates",
+            "against our policies",
+            "tidak dapat membuat video",
+            "tidak bisa membuat video",
+            "melanggar kebijakan",
+        ]
+        .iter()
+        .any(|p| lower.contains(p));
+        if wrb_error_code.is_some()
+            || (!latest_text.trim().is_empty()
+                && (crate::gemini_client::is_gemini_generic_error_reply(&latest_text)
+                    || explicit_refusal))
         {
+            let msg = if latest_text.trim().is_empty() {
+                format!(
+                    "Veo poll failed (wrb.fr error code {})",
+                    wrb_error_code.unwrap_or(0)
+                )
+            } else {
+                clean_reply_text(&latest_text)
+            };
             return Ok(VideoGenerationResult {
                 conversation_id: cid.to_string(),
                 status: "failed".to_string(),
-                message: clean_reply_text(&latest_text),
+                message: msg,
                 saved_path: None,
                 thumbnail_path: None,
             });
